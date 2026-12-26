@@ -37,7 +37,7 @@ describe('otter behaviour', () => {
   it('puts reminders before conversation, and conversation before play', () => { const b = new Behaviour(); b.y = 1000; b.react('celebrate', 9); b.tick(0.1, area, { ...free, alert: true, voice: 'speaking' }); expect(b.mood).toBe('alert'); b.tick(0.1, area, { ...free, voice: 'speaking' }); expect(b.mood).toBe('talk'); b.tick(0.1, area, free); expect(b.mood).toBe('celebrate'); });
   it('comes back when a screen is unplugged', () => { const b = new Behaviour(); b.x = 3500; b.y = 1400; b.tick(0.1, area, free); expect([b.x, b.y]).toEqual([1800, 1000]); });
   it('sits still in quiet mode', () => { const b = new Behaviour(seeded(3)); b.x = 500; b.y = 1000; for (let i = 0; i < 2000; i++) expect(b.tick(0.1, area, { ...free, quiet: true })).toBe(false); expect(b.x).toBe(500); });
-  it('draws every mood differently, and always animates', () => { const all = moods.map((m) => drawOtter(m, { time: 0.4, blink: false, mouth: 0 }).join('')); expect(new Set(all).size).toBe(52); for (const m of moods) expect(new Set([0, 0.3, 0.7, 1.1, 1.7, 2.4].map((time) => drawOtter(m, { time, blink: false, mouth: 0 }).join(''))).size).toBeGreaterThan(1); });
+  it('draws every mood differently, and always animates', () => { const all = moods.map((m) => drawOtter(m, { time: 0.4, blink: false, mouth: 0 }).join('')); expect(new Set(all).size).toBe(57); for (const m of moods) expect(new Set([0, 0.3, 0.7, 1.1, 1.7, 2.4].map((time) => drawOtter(m, { time, blink: false, mouth: 0 }).join(''))).size).toBeGreaterThan(1); });
 });
 describe('security', () => {
   it('signs in with a matching proof and ignores a forged callback', async () => {

@@ -8,6 +8,7 @@ import type { PetMood } from '../../shared/types.ts';
 export type Heavy = 'stressed' | 'sad' | 'tired' | 'angry' | 'nervous';
 const FEEL: [Heavy, RegExp][] = [
   ['nervous', /\b(?:nervous|anxious|worried|scared|afraid|panick?ing|freaking out)\b/], ['stressed', /\b(?:stressed|stressful|stress|overwhelmed|pressure|too much work|burn(?:ed|t) out|burnout|can't cope|can't focus)\b/],
+  ['sad', /\b(?:(?:shouted|yelled|screamed|laughed) at me|insulted me|humiliated me|made fun of me|ignored me|broke up with me|feel(?:ing)? like (?:quitting|crying|giving up)|lost my job|got fired|(?:died|passed away)(?: (?:today|yesterday|last \w+))?[.! ]*$)\b/],
   ['angry', /\b(?:angry|frustrated|frustrating|annoyed|irritated|fed up|so mad)\b/], ['sad', /\b(?:sad|lonely|upset|heartbroken|depressed|feeling (?:down|low)|cried|crying|(?:bad|rough|hard|terrible|awful|tough) (?:day|week))\b/], ['tired', /\b(?:exhausted|tired|sleepy|drained|worn out|no energy)\b/],
 ];
 const SELF = /\b(?:i'm|i am|i feel|i felt|i've|i have|i was|i can't|i got|i had|feeling|my|me|today)\b/, NOT = /\b(?:not|no longer|never|isn't|wasn't|don't feel|used to|less)\b/;

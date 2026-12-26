@@ -2,6 +2,9 @@
  * One conversation turn: understand the request, act on it with rules, or ask the language model.
  * The model can only produce words. Creating or changing anything is always done by the code here.
  */
+import { aboutMe } from './self.ts';
+import { english } from './english.ts';
+import { small, spelled } from './small.ts';
 import { parsed, transaction, type Db, type Row } from '../../storage/database.ts';
 import { readable } from '../../shared/errors.ts';
 import type { ChatCard, ChatMessage, Correction, Feeling, PetMood, Settings } from '../../shared/types.ts';
@@ -39,7 +42,7 @@ export interface Output {
   /** Called with each speakable piece; `last` closes the turn. */
   speak(text: string, last: boolean): void; practice(topic: string, interview: boolean): void;
   /** Asks the otter to do or show something, and how it feels now. */
-  perform(mood: PetMood): void; face(mood: PetMood): void; feeling(): Feeling; rename(name: string): void;
+  perform(mood: PetMood, thing?: string): void; face(mood: PetMood): void; feeling(): Feeling; rename(name: string): void;
   /** Water and break requests. Returns what to say. */
   care(r: CareRequest): string; breathe(minutes: number): void;
   /** Focus sessions and "don't disturb me". Returns what to say. */
@@ -74,7 +77,7 @@ export class ConversationService {
   /** Requests that still need an answer, oldest first. */
   /** Something to remove, waiting for a clear yes. */
   private confirm: Answer | null = null;
-  private pending: Ask[] = []; private game: Game | null = null; private games = 0; private abort: AbortController | null = null; private corrections: Correction[] = []; private comforted = -Infinity; private turns = 0;
+  private pending: Ask[] = []; private game: Game | null = null; /** How often it was asked about itself. */ private asks = 0; /** The last joke, story, word or game, for "another one". */ private fun = ''; /** The last thing it was told to remember, for "forget that". */ private learned = ''; private games = 0; private abort: AbortController | null = null; private corrections: Correction[] = []; private comforted = -Infinity; private turns = 0;
   /** A short guided talk in progress, the start of a request that still needs its rest, and a long text just read. */
   private flow: Flow | null = null; private expecting: string | null = null; private long: string | null = null;
   private archive: ArchiveService; private reports: ReportService; readonly reviews: ReviewService;
@@ -120,15 +123,31 @@ export class ConversationService {
     for (const c of found) this.d.db.prepare("INSERT INTO corrections (said, better, why, origin, at, context) VALUES (?,?,?,?,?,'chat')").run(c.said, c.better, c.why, c.from, this.now());
     for (const c of found) this.reviews.add(c.said, c.better, this.now());
     // Rules listen for the request itself, so a greeting by name in front of it is dropped.
-    let plainText = repair(text.replace(new RegExp(`^(?:(?:hey|hi|hello|ok|okay)[ ,]+)?(?:${name.replace(/[^\p{L}\p{N} ]/gu, '.')}|quibbit)[ ,!.]+(?=\\S)`, 'iu'), '')); this.turns++;
+    let plainText = spelled(repair(text.replace(new RegExp(`^(?:(?:hey|hi|hello|ok|okay)[ ,]+)?(?:${name.replace(/[^\p{L}\p{N} ]/gu, '.')}|quibbit)[ ,!.]+(?=\\S)`, 'iu'), ''))); this.turns++;
     const start = this.expecting, long = this.long; this.expecting = null; this.long = null; const whole = isLong(text) ? [] : severalRequests(plainText, this.now());
-    if (start) { if (isNo(plainText)) return this.say('Okay, never mind.'); if (!whole.length && !clarify(plainText, false)) plainText = `${start} ${start.endsWith(':') ? plainText : low(plainText)}`; }
+    // A question of their own, or a request about something else, is not the answer to what it asked.
+    const other = start && !start.endsWith(':') && (/\?\s*$|^(?:what|who|why|how|where|can you|could you|do you|are you|is|tell me|quiz me|show me)\b/i.test(plainText) || aboutMe(plainText, this.d.settings(), 0) !== null);
+    if (start && !other) { if (isNo(plainText)) return this.say('Okay, never mind.'); if (!whole.length && !clarify(plainText, false)) plainText = `${start} ${start.endsWith(':') ? plainText : low(plainText)}`; }
     const sure = this.confirm; this.confirm = null; if (sure) { if (/^(?:yes|yeah|yep|sure|ok(?:ay)?|do it|remove (?:it|them)|delete (?:it|them))\b/i.test(plainText) && plainText.split(/\s+/).length < 6) { const line = sure.confirm!.run(); sure.changed?.forEach((k) => out.changed(k)); return this.say(line); } if (isNo(plainText)) return this.say('Okay, I kept it.'); }
     if (this.answerPending(plainText)) return;
     if (this.flow) { const f = this.flow; this.flow = null; if (/^(?:stop|cancel|never ?mind|not now|quit|exit)\b/i.test(plainText)) return this.say('Okay, we can do that another time.'); if (!whole.length) return this.go(next(f, text)); }
     if (long && /\bsave\b.*\bnote\b|^save (?:it|this)\b/i.test(plainText)) { const n = this.d.notes.saveNote({ title: long.trim().split(/\s+/).slice(0, 8).join(' ').slice(0, 80), text: long.slice(0, 20_000) }); this.d.notes.remember('Note removed', () => { this.d.db.prepare('DELETE FROM notes WHERE id=?').run(n.id); }); out.changed('notes'); return this.say('Saved in your notes.', { type: 'note', id: n.id, title: n.title }); }
     if (this.game) { const g = this.game; this.game = null; const right = g.answer.test(text.replace(/[’‘]/g, "'")); if (g.review && (right || text.split(/\s+/).length > 1 || !/\?$/.test(text))) this.reviews.grade(g.review, right, this.now()); if (right) { out.face('celebrate'); return this.say(`Yes, that’s right! “${g.right}” ${g.review ? 'It is sticking.' : ''} Want another one? Say “quiz me”.`.replace(/ {2,}/g, ' ')); } if ((text.split(/\s+/).length > 2 || g.review) && !/\?$/.test(text) && !whole.length) { out.face('encourage'); return this.say(`Good try! The answer is “${g.right}” Say “quiz me” for another.`); } }
-    if (/^(?:please )?(?:undo|undo (?:that|it|this|the last (?:one|thing))|take (?:that|it) back)(?: please)?[.! ]*$/i.test(plainText)) { const label = this.d.notes.undo(); for (const k of ['notes', 'todos', 'reminders', 'memory', 'progress'] as const) out.changed(k); this.d.reminders.check(); return this.say(label ? `Done. ${label}.` : 'There is nothing to undo.'); }
+    if (/^(?:please )?(?:undo|undo (?:that|it|this|the last (?:one|thing))|take (?:that|it) back|(?:actually |no,? |wait,? )*(?:bring|get|put) (?:it|that|them) back)(?: please)?[.! ]*$/i.test(plainText)) { const label = this.d.notes.undo(); for (const k of ['notes', 'todos', 'reminders', 'memory', 'progress'] as const) out.changed(k); this.d.reminders.check(); return this.say(label ? `Done. ${label}.` : 'There is nothing to undo.'); }
+    if (this.fun && /^(?:(?:ok|okay|haha|hehe|yes|please|tell me|give me|and|now)[ ,]+)*(?:another(?: one)?|one more(?: time)?|more|again|next(?: one)?)(?: please)?[.!? ]*$/i.test(plainText)) plainText = this.fun;
+    // "My name is Rahul" is an answer on its own. With more behind it, the name is kept and the rest is answered as usual.
+    const called = /^(?:hi,? |hello,? |hey,? )?(?:my name is|my name's|(?:you can |please )?call me|i am called) ([\p{L}'-]{2,30}(?: \p{Lu}[\p{L}'-]{1,30})?)(?=[.!, ]*$|(?:,| and) )/iu.exec(plainText)?.[1];
+    if (called && !/^(?:when|later|back|tomorrow|today|at|on|if|after|before|a|an|the|by|again|now|not|in|crazy|please|as|for|mr|ms|dr)\b/i.test(called) && !takeover(called)) { const n = called[0]!.toUpperCase() + called.slice(1); out.adjust({ name: n }); if (/^\W*$/.test(plainText.slice(plainText.toLowerCase().indexOf(called.toLowerCase()) + called.length))) { out.face('wave'); return this.say(`Nice to meet you, ${n}! What do you like to do?`); } }
+    if (/^(?:do you (?:know|remember) my name|what(?:'s| is) my name|who am i)[?.! ]*$/i.test(plainText)) { const n = this.d.settings().name; return this.say(n ? `You’re ${n}, of course!` : 'You haven’t told me yet. What’s your name? Say it like “My name is Sam”.'); }
+    // "Cancel it", right after something was set, means that thing.
+    const made = /^(?:(?:no|oh|wait|actually|please)[ ,]+)*(?:cancel|delete|remove) (?:it|that|that one|this)(?: please)?[.! ]*$/i.test(plainText) ? this.history(8).findLast((m) => m.role === 'assistant' && m.card && ['reminder', 'todo', 'note'].includes(m.card.type)) : undefined;
+    if (!made && /^(?:cancel|delete|remove) (?:it|that)[.! ]*$/i.test(plainText)) return this.say('I’m not sure which one you mean. Say it like “cancel the milk reminder”.');
+    if (!this.fun && /^(?:another one|one more)[.!? ]*$/i.test(plainText)) return this.say('Another what? Pick one!', { type: 'choice', title: '', options: ['Tell me a joke', 'Teach me a new word', 'Ask me a question'] });
+    if (made?.card) plainText = `delete the ${made.card.type === 'todo' ? 'to-do' : made.card.type} about ${made.card.title}`;
+    if (/^what did i just say[?.! ]*$/i.test(plainText)) { const mine = this.history(6).filter((m) => m.role === 'user' && !/^what did i just say/i.test(m.text)).at(-1); if (mine) return this.say(`You said: “${mine.text.slice(0, 300)}”`); }
+    if (/^(?:what is|what's|tell me) your name[?.! ]*$/i.test(plainText)) { out.face('wave'); return this.say(`I’m ${this.d.settings().petName}! ${this.d.settings().name ? 'Nice to talk to you.' : 'And what is your name?'}`); }
+    if (this.learned && /^forget (?:that|it|this|what i (?:just )?said)[.! ]*$/i.test(plainText)) { const what = this.learned; this.learned = ''; return this.known({ do: 'forget', what }); }
+    if (/^(?:what (?:did i (?:say|do|get) wrong|(?:was|were|is|are) (?:wrong|my mistakes?)(?: (?:with|in) (?:that|my (?:sentence|english)))?|mistakes? did i make)|did i (?:make (?:a|any) mistakes?|say (?:that|it) (?:right|correctly|wrong))|was (?:that|my english) (?:right|correct|ok|okay|good))[?.! ]*$/i.test(plainText)) return this.reportMistakes();
     const told = memoryRequest(plainText); if (told) return this.known(told);
     const quiet = focusRequest(plainText), timer = quiet && (quiet.do === 'left' || (quiet.do === 'end' && /\btimer\b/i.test(plainText))) ? this.d.reminders.list().find((r) => r.message === TIME_UP) : undefined;
     // A timer someone set is a reminder. "Focus for 25 minutes" has its own.
@@ -137,32 +156,39 @@ export class ConversationService {
     if (quiet) return this.say(out.focus(quiet));
     const want = wish(plainText, this.d.settings()); if (want) { out.adjust(want.change); return this.say(want.say); }
     const care = careRequest(plainText); if (care) return this.say(out.care(care));
+    const heavyNow = this.now() - this.comforted < 10 * 60_000, before = this.lastWords(), little = (heavyNow && /\bwhat (?:should|can|do) i do\b/i.test(plainText)) || !/[\p{L}\p{N}]/u.test(plainText) ? small(plainText || text, { before, basic: true, name: this.d.settings().name, turn: this.turns, heavy: heavyNow }) : null; if (little) return this.little(little);
     const asksList = listRequest(plainText), listed = asksList && answerList(asksList, this.d, this.now()); if (listed) { if (listed.confirm) this.confirm = listed; else listed.changed?.forEach((k) => out.changed(k)); return this.say(listed.say, listed.options ? { type: 'choice', title: '', options: listed.options } : null); }
     const missing = clarify(plainText, this.turns < 3); if (missing) { this.expecting = missing.then ?? null; return this.say(missing.say, missing.options ? { type: 'choice', title: '', options: missing.options } : null); }
+    const only = start && whole.length === 1 ? whole[0]! : start && !other ? severalRequests(plainText, this.now())[0] : undefined; if (!other && start?.startsWith('remind me to') && only?.kind === 'reminder' && only.message === 'Reminder') { this.expecting = `${plainText.replace(/^remind me to/i, 'remind me').replace(/[.!?]+$/, '')} to`; return this.say('Got it. And what should I remind you about?'); }
     const requests = isLong(text) ? severalRequests(text, this.now()) : start ? severalRequests(plainText, this.now()) : whole; if (requests.length) return this.act(requests);
     if (isLong(text)) return this.read(text);
     const guided = wantsFlow(plainText); if (guided) return this.go(begin(guided));
     const past = recallRequest(plainText, this.now()); if (past) { if (past !== 'last') return this.say(this.archive.answer(past, this.now())); const morning = new Date(this.now()).setHours(0, 0, 0, 0); if (!/\b(?:last|previous)\b/i.test(plainText) && this.archive.told(morning, this.now() + 1).length) return this.say(this.archive.answer({ topic: '', from: morning, until: this.now() + 1, when: 'today' }, this.now())); const day = this.archive.lastDay(this.now()); return this.say(this.archive.answer(day ? { topic: '', from: day, until: day + 86_400_000, when: named(day, this.now()).toLowerCase().replace(/on (\w)/, (_m, c: string) => `on ${c.toUpperCase()}`) } : { topic: '', from: 0, until: 1, when: '' }, this.now())); }
     const period = reportRequest(plainText); if (period) { out.face('proud'); return this.say(this.reports.build(period, this.now()).say, { type: 'report', title: period }); }
     const renamed = RENAME.exec(text)?.[1]; if (renamed && !takeover(renamed)) { const n = renamed[0]!.toUpperCase() + renamed.slice(1); out.rename(n); out.face('celebrate'); return this.say(`I love it! From now on, I'm ${n}.`); }
-    const asked = trick(plainText, name); if (asked) { out.perform(asked.mood); return this.say(asked.line); }
+    const asked = trick(plainText, name); if (asked) { out.perform(asked.mood, asked.thing); return this.say(asked.line); }
+    const me = aboutMe(plainText, this.d.settings(), this.asks); if (me) { this.asks++; out.face('happy'); return this.say(me.say, me.options.length ? { type: 'choice', title: '', options: me.options } : null); }
+    const teach = english(plainText); if (teach && (await this.d.router.status()).basic) { out.face('proud'); return this.say(teach.say, teach.options ? { type: 'choice', title: '', options: teach.options } : null); }
     if (askedFeeling(plainText)) return this.say(feelingLine(out.feeling()));
     if (/\b(?:my mistakes|correct my english|any mistakes|how was my english|show (?:my )?corrections)\b/i.test(text)) return this.reportMistakes();
-    const topic = this.practiceTopic(text); if (topic) { this.say(`Great, let's practise ${topic.label}. I've prepared a short brief. Open it when you're ready, then tell me in your own words.`, { type: 'practice', title: topic.label }); return out.practice(topic.topic, topic.interview); }
+    const topic = this.practiceTopic(plainText); if (topic) { this.say(`Great, let's practise ${topic.label}. I've prepared a short brief. Open it when you're ready, then tell me in your own words.`, { type: 'practice', title: topic.label }); return out.practice(topic.topic, topic.interview); }
     const calm = wantsCalm(plainText); if (calm) { this.say(`Good idea. Let's breathe together for ${calm === 1 ? 'a minute' : `${calm} minutes`}. Follow my tummy.`, null, false); return out.breathe(calm); }
-    if (wantsJoke(plainText)) { const j = joke(Math.floor(this.now() / 86_400_000) + this.turns); out.face(j.mood); return this.say(j.text); }
+    if (wantsJoke(plainText)) { this.fun = 'tell me a joke'; const j = joke(Math.floor(this.now() / 86_400_000) + this.turns); out.face(j.mood); return this.say(j.text); }
     if (wantsDare(plainText)) { out.face('encourage'); return this.say(`Here is a small one for today: ${dare(Math.floor(this.now() / 86_400_000) + this.turns)}`); }
     if (/^i (?:just )?want to talk[.!]*$/i.test(plainText)) { out.face('listen'); return this.say("I'm all ears, and there's no hurry. What's on your mind?"); }
+    const words = { before, name: this.d.settings().name, turn: this.turns, heavy: heavyNow }, talk = small(plainText, { ...words, basic: true }) && small(plainText, { ...words, basic: (await this.d.router.status()).basic }); if (talk) { if (talk.face === 'read') this.fun = 'tell me a story'; return this.little(talk); }
     // Kind words and a way to feel better come first. After that, the model listens and answers.
-    const weight = heavy(plainText); if (weight) { out.face(weight === 'sad' ? 'hug' : 'love'); if (this.now() - this.comforted > 10 * 60_000) { this.comforted = this.now(); return this.say(kind(weight, this.turns), { type: 'choice', title: '', options: COMFORT }); } }
+    const weight = heavy(plainText); if (weight) { out.face(weight === 'sad' ? 'hug' : 'love'); if (this.now() - this.comforted > 10 * 60_000) { this.comforted = this.now(); return this.say(kind(weight, this.turns), { type: 'choice', title: '', options: COMFORT }); }
+      // A small model answers pain with office phrases, so the kind words stay fixed.
+      if ((await this.d.router.status()).basic) return this.say(`${kind(weight, this.turns)} Do you want to tell me what happened next?`); }
     const exact = fact(plainText, this.now()); if (exact) return this.say(exact);
     const due = /\b(?:quiz me|test (?:me|my (?:english|grammar))|review my (?:words|mistakes)|play a game)\b/i.test(plainText) ? this.reviews.due(this.now()) : null;
     if (due) { const word = due.front.startsWith('word:'); this.game = { answer: answerOf(due.back), right: due.back, review: due.id }; return this.say(word ? `Do you still know this one? Which word or phrase means “${due.front.slice(5)}”?` : `This one is from you! Earlier you said “${due.front}”. How would you say it better?`); }
     const own = /\b(?:quiz me|test my (?:english|grammar))\b/i.test(plainText) && this.games % 2 === 0 ? out.mistake(this.games / 2) : null;
     if (own) { this.games++; this.game = { answer: answerOf(own.better), right: own.better }; return this.say(`This one is from you! Earlier you said “${own.said}”. How would you say it better?`); }
-    const exercise = quick(plainText, this.now(), this.games); if (exercise) { this.games++; this.game = exercise.game ?? null; if (exercise.learn) this.reviews.add(exercise.learn.front, exercise.learn.back, this.now()); return this.say(exercise.say); }
+    const exercise = quick(plainText, this.now(), this.games); if (exercise) { this.games++; this.fun = plainText; this.game = exercise.game ?? null; if (exercise.learn) this.reviews.add(exercise.learn.front, exercise.learn.back, this.now()); return this.say(exercise.say); }
     // The first word most people type. It gets a warm answer at once, also while the model is still loading.
-    if (/^(?:hi+|hey+|hello+|hiya|good (?:morning|afternoon|evening)|namaste)(?: (?:there|otter|buddy|again))?[!., ]*$/i.test(text.replace(new RegExp(`[ ,]+(?:${name.replace(/[^\p{L}\p{N} ]/gu, '.')}|quibbit)`, 'iu'), ''))) { out.face('happy'); return this.say(hello(this.d.settings().name, this.now(), this.turns)); }
+    if (/^(?:hi+|hey+|hello+|hiya|good (?:morning|afternoon|evening)|namaste)(?: (?:there|otter|buddy|again))?(?:[!?., ]+(?:are you there|anyone there))?[!?., ]*$/i.test(plainText.replace(new RegExp(`[ ,]+(?:${name.replace(/[^\p{L}\p{N} ]/gu, '.')}|quibbit)`, 'iu'), ''))) { out.face('happy'); return this.say(hello(this.d.settings().name, this.now(), this.turns)); }
     const face = weight ? null : empathy(text); if (face) out.face(face);
     await this.reply();
   }
@@ -175,7 +201,7 @@ export class ConversationService {
     if (!r && t.flow?.kind === 'checkin' && t.flow.step === 1 && t.flow.mood <= 2) out.face('hug'); this.say(t.say, t.options ? { type: 'choice', title: '', options: t.options } : null);
   }
   private known(r: NonNullable<ReturnType<typeof memoryRequest>>): void {
-    const { memory, out } = this.d; if (r.do === 'tell') return this.say(memory.about(this.d.settings().name)); if (r.do === 'remember') { const line = memory.remember(r.what); out.changed('memory'); return this.say(line); }
+    const { memory, out } = this.d; if (r.do === 'tell') return this.say(memory.about(this.d.settings().name)); if (r.do === 'remember') { this.learned = r.what; const line = memory.remember(r.what); out.changed('memory'); return this.say(line); }
     const n = memory.forget(r.what); if (n) out.changed('memory'); this.say(n ? `Done. I forgot ${n === 1 ? 'that' : `those ${n} things`}.` : 'I don’t have anything saved about that.');
   }
   /** Reads a long text piece by piece. A basic model would invent things, so there the main sentences are picked out instead. */
@@ -186,6 +212,7 @@ export class ConversationService {
   }
 
   private practiceTopic(text: string): { topic: string; label: string; interview: boolean } | null {
+    if (/\b(?:ask|give|send) me (?:some |a few |an? )?(?:\w+ ){0,2}interview questions?\b|\bhelp(?: me)? (?:with|in|for|prepare for) (?:my |an |the |this )?(?:job )?interview\b|^(?:a |start (?:a |the )?|do a )?mock interview[.! ]*$|\binterview me\b/i.test(text)) return { topic: 'Tell me about yourself', label: 'introducing yourself', interview: true };
     if (!PRACTICE.test(text) || text.length > 220 || /^(?:i (?:was|have been|had|did)|yesterday|do you|did you)\b/i.test(text) || !/\b(?:let'?s|want|can (?:we|you|i)|could (?:we|you)|help|start|please|need|practi[cs]e|prepare|prep)\b/i.test(text)) return null;
     const interview = /\binterview\b/i.test(text), topic = (/\b(?:practi[cs]e|prepare(?: me)?|prep|rehearse|help(?: me)?|explain(?:ing)?|talk(?:ing)?)\b(?: (?:me|for|with|on|about|explaining|talking|to|the|my|an?|topic|of|prep|preparing|practising|practicing|explain|talk))* ([\w\s'/+#-]{3,60}?)(?=[.,!?]| (?:interview|with you|please|today|now)\b|$)/i.exec(text)?.[1] ?? '').replace(/^(?:(?:practi[cs]e|prepare|prep|me|for|with|on|about|an?|the|my|to|job)\b\s*)+/i, '').trim();
     if (!topic || /^(?:interview|english|speaking|speaking english|conversation|my english|something|job|this|that|it|my conversation)$/i.test(topic)) return interview ? { topic: 'Tell me about yourself', label: 'introducing yourself', interview: true } : null;
@@ -232,14 +259,17 @@ export class ConversationService {
     if (r.kind === 'todo') { const t = notes.addTodo(r.text), what = you(low(r.text)); return { say: `Added to your list: ${what}.`, short: `On your list: ${what}.`, label: 'To-do removed', card: { type: 'todo', id: t.id, title: r.text }, kinds: ['todos'], undo: () => { db.prepare('DELETE FROM todos WHERE id=?').run(t.id); } }; }
     if (r.kind === 'note') { const n = notes.saveNote({ title: r.text.slice(0, 60), text: r.text }); return { say: "Noted. I'll keep that safe for you.", short: `Noted: ${you(low(r.text.slice(0, 60)))}.`, label: 'Note removed', card: { type: 'note', id: n.id, title: r.text }, kinds: ['notes'], undo: () => { db.prepare('DELETE FROM notes WHERE id=?').run(n.id); } }; }
     const when = describeTime(r.dueAt, this.now()), every = { none: '', daily: ', every day', weekdays: ', every weekday', weekly: ', every week', monthly: ', every month' }[r.repeat], what = you(low(r.message));
-    const n = notes.saveNote({ title: r.message, text: when }), saved = reminders.save({ message: r.message, dueAt: r.dueAt, repeat: r.repeat, noteId: n.id, monthDay: r.monthDay });
+    const n = notes.saveNote({ title: r.message, /* The date itself: "today" would be wrong tomorrow. */ text: `Reminder for ${new Date(r.dueAt).toLocaleString('en-US', { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })}${every}` }), saved = reminders.save({ message: r.message, dueAt: r.dueAt, repeat: r.repeat, noteId: n.id, monthDay: r.monthDay });
     const soon = r.dueAt - this.now() > 25 * 60_000 && /meeting|interview|call|appointment|demo|presentation|class/i.test(r.message) && !/\(in 10 minutes\)$/.test(r.message);
     return { say: `Done! ${when}${every}: ${what}.`, short: `${when}${every}: ${what}.`, label: 'Reminder removed', card: { type: 'reminder', id: saved.id, title: r.message, detail: `${when}${every}` }, kinds: ['reminders', 'notes'], ...(soon ? { nudge: { kind: 'ask', message: `${r.message} (in 10 minutes)`, question: '', suggestion: r.dueAt - 600_000, repeat: r.repeat, day: '' } } : {}),
       undo: () => { db.prepare('DELETE FROM reminders WHERE id=?').run(saved.id); db.prepare('DELETE FROM notes WHERE id=?').run(n.id); } };
   }
 
+  private lastWords(): string { const l = this.history(6).findLast((m) => m.role === 'assistant' && m.card?.type !== 'problem' && !m.text.startsWith('Sorry, let me make it easier')); return l ? l.text : ''; }
+  private little(s: NonNullable<ReturnType<typeof small>>): void { if (s.face) this.d.out.face(s.face); this.say(s.say, s.options ? { type: 'choice', title: '', options: s.options } : null); }
+  private polished = false;
   private reportMistakes(): void {
-    const c = this.corrections.slice(-3); if (!c.length) return this.say("I haven't noticed any clear mistakes in our chat. Nice work!");
+    const c = this.corrections.slice(-3); if (!c.length) return this.say(this.polished ? 'Nothing new since last time. Keep going!' : "I haven't noticed any clear mistakes in our chat. Nice work!"); this.polished = true;
     this.say(`Here ${c.length === 1 ? 'is one thing' : `are ${c.length} things`} to polish. ${c.map((x) => `Instead of “${x.said}”, say “${x.better}”.`).join(' ')}`); this.corrections = [];
   }
 

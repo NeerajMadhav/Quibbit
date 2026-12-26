@@ -3,10 +3,12 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type { CallInput, CallName, CallResult, Events } from '../../shared/contract.ts';
 import type { PetMood, Settings, VoiceState, VoiceTarget } from '../../shared/types.ts';
 import { call, on } from '../shared/bridge.ts';
+import { calmly, wearing } from '../../shared/looks.ts';
 import { blinking, paint } from '../shared/paint.ts';
 
 export type Page = Events['panel.page'];
-interface App { settings: Settings; update: (s: Partial<Settings>) => Promise<void>; go: (p: Page) => void; tell: (text: string, undo?: boolean) => void; voice: { state: VoiceState; target: VoiceTarget }; attempt: (work: () => Promise<unknown>) => Promise<boolean> }
+export type SettingsPart = 'otter' | 'ai' | 'voice' | 'you' | 'data';
+interface App { settings: Settings; update: (s: Partial<Settings>) => Promise<void>; go: (p: Page, part?: SettingsPart) => void; tell: (text: string, undo?: boolean) => void; voice: { state: VoiceState; target: VoiceTarget }; attempt: (work: () => Promise<unknown>) => Promise<boolean> }
 export const AppContext = createContext<App>(null!);
 export const useApp = () => useContext(AppContext);
 
@@ -18,9 +20,10 @@ export function useData<N extends CallName>(name: N, input?: CallInput<N>, kinds
   return [data, load];
 }
 
-export function Otter({ mood, size = 3 }: { mood: PetMood; size?: number }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => { const still = matchMedia('(prefers-reduced-motion: reduce)').matches, draw = () => { const t = performance.now() / 1000; paint(ref.current!, mood, still ? { time: 0.5, blink: false, mouth: 0.3 } : { time: t, blink: blinking(t), mouth: Math.abs(Math.sin(t * 9)) }); }; draw(); if (still) return; const timer = setInterval(draw, 120); return () => clearInterval(timer); }, [mood]);
+/** The live otter, in what it wears now. `thing` lets it play with a toy, from the start whenever `turn` changes. */
+export function Otter({ mood, size = 3, thing = null, turn = 0 }: { mood: PetMood; size?: number; thing?: string | null; turn?: number }) {
+  const ref = useRef<HTMLCanvasElement>(null), app = useContext(AppContext) as App | null, /* The screen for a stuck window has no settings. */ wear = app ? wearing(app.settings).join() : '';
+  useEffect(() => { const still = matchMedia('(prefers-reduced-motion: reduce)').matches, on = wear ? wear.split(',') : [], from = performance.now(), story = mood === 'play' || mood === 'snow', draw = () => { const now = performance.now() / 1000; paint(ref.current!, mood, still ? { wear: calmly(on), thing, time: mood === 'snow' ? 15 : story ? 2.6 : 0.5, blink: false, mouth: 0.3 } : { wear: on, thing, time: story ? now - from / 1000 : now, blink: blinking(now), mouth: Math.abs(Math.sin(now * 9)) }); }; draw(); if (still) return; const timer = setInterval(draw, 120); return () => clearInterval(timer); }, [mood, wear, thing, turn]);
   return <canvas ref={ref} className="otter" style={{ width: 44 * size, height: 44 * size }} aria-hidden="true" />;
 }
 
@@ -31,6 +34,13 @@ export function Mic({ target, label }: { target: VoiceTarget; label: string }) {
   return <button type="button" className={`mic ${active ? 'on' : ''}`} style={{ '--level': level } as React.CSSProperties} aria-pressed={active} onClick={() => void attempt(() => (active ? (manual ? call('voice.finishTurn') : call('voice.stop')) : call('voice.start', { target })))}>
     <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d={active ? 'M7 7h10v10H7z' : 'M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 0 0-7 0v6A3.5 3.5 0 0 0 12 15Zm6-3.5a6 6 0 0 1-12 0H4a8 8 0 0 0 7 7.9V22h2v-2.6a8 8 0 0 0 7-7.9Z'} /></svg>{active ? (manual ? "I'm finished" : 'Stop') : label}</button>;
 }
+
+const strokes = {
+  chat: 'M4 5.5h16v11H10l-4.5 3.5v-3.5H4z', practice: 'M12 4 2.5 8.5 12 13l9.5-4.5zM6.5 10.8v4.7c3 2.4 8 2.4 11 0v-4.7', notes: 'M5 4h14v16H5zM8.5 9h7M8.5 12.5h7M8.5 16h4', history: 'M12 4a8 8 0 1 1-7.4 5M4 4.5V9h4.5M12 8v4.5l3 2', progress: 'M5 20v-6M12 20V9M19 20V4', settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
+  loud: 'M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11', silent: 'M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5',
+};
+/** A line picture beside a word. The word always says the same, so screen readers skip the picture. */
+export const Icon = ({ name }: { name: keyof typeof strokes }) => <svg className="icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d={strokes[name]} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 
 export function Field({ label, hint, children }: { label: string; hint?: string | undefined; children: ReactNode }) { return <label className="field"><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>; }
 export function Switch({ label, hint, on: value, change, disabled }: { label: string; hint?: string; on: boolean; change: (v: boolean) => void; disabled?: boolean }) { return <label className="switch"><span>{label}{hint && <small>{hint}</small>}</span><input type="checkbox" role="switch" checked={value} disabled={disabled} onChange={(e) => change(e.target.checked)} /></label>; }

@@ -3,6 +3,8 @@
  * Why: windows are treated as untrusted, so every call is checked before any code acts on it.
  */
 import { z } from 'zod';
+import { lookIds, thingIds } from './looks.ts';
+import { OTTER_VOICE } from './body.ts';
 import type * as T from './types.ts';
 
 const id = z.number().int().positive();
@@ -29,19 +31,19 @@ export const settingsSchema = z.object({
   localModel: z.string().max(500), ollamaModel: z.string().max(120),
   onlineBaseUrl: z.string().max(300).refine((u) => /^https:\/\/[^\s@]+$/.test(u), 'Use a secure address starting with https://'),
   onlineModel: z.string().max(160), onlineConsent: z.boolean(), shareDocumentsOnline: z.boolean(), shareMemoryOnline: z.boolean(), onlineNoCollection: z.boolean(),
-  speakReplies: z.boolean(), voice: z.number().int().min(0).max(10), speed: z.number().min(0.7).max(1.3), volume: z.number().min(0).max(1), microphone: z.string().max(300),
+  speakReplies: z.boolean(), voice: z.number().int().min(0).max(OTTER_VOICE), speed: z.number().min(0.7).max(1.3), volume: z.number().min(0).max(1), microphone: z.string().max(300),
   quiet: z.boolean(), activity: z.enum(['calm', 'normal', 'playful']), size: z.union([z.literal(2), z.literal(3), z.literal(4)]),
   startAtLogin: z.boolean(), useMemory: z.boolean(), keepDays: z.union([z.literal(0), z.literal(30), z.literal(90)]),
-  water: every, waterGoal: z.number().int().min(1).max(20), move: every, eyes: every, lateNudge: z.boolean(), about: z.string().max(9000), sounds: z.boolean(), alwaysReady: z.boolean(),
+  water: every, waterGoal: z.number().int().min(1).max(20), move: every, eyes: every, lateNudge: z.boolean(), about: z.string().max(9000), sounds: z.boolean(), look: z.enum(['normal', 'season', ...lookIds]), things: z.partialRecord(z.enum(lookIds), z.array(z.enum(thingIds)).max(25)), alwaysReady: z.boolean(),
   replyLength: z.enum(['short', 'normal', 'long']), roam: z.enum(['all', 'floor']), starts: z.union([z.literal(0), z.literal(2), z.literal(5)]), compact: z.enum(['off', 'big', 'month', 'week']), storageLimit: z.union([z.literal(50), z.literal(100), z.literal(250)]),
 }) satisfies z.ZodType<T.Settings>;
 
 export const defaultSettings: T.Settings = {
   petName: 'Quibbit', name: '', onboarded: false, mode: 'local', localEngine: 'builtin', localModel: '', ollamaModel: '',
   onlineBaseUrl: 'https://openrouter.ai/api/v1', onlineModel: '', onlineConsent: false, shareDocumentsOnline: false, shareMemoryOnline: false, onlineNoCollection: true,
-  speakReplies: true, voice: 7, speed: 1, volume: 0.9, microphone: '',
+  speakReplies: true, voice: OTTER_VOICE, speed: 1, volume: 0.9, microphone: '',
   quiet: false, activity: 'normal', size: 3, startAtLogin: true, useMemory: true, keepDays: 0,
-  water: 60, waterGoal: 8, move: 45, eyes: 0, lateNudge: true, about: '', sounds: true, alwaysReady: false, replyLength: 'normal', roam: 'all', starts: 2, compact: 'big', storageLimit: 100,
+  water: 60, waterGoal: 8, move: 45, eyes: 0, lateNudge: true, about: '', sounds: true, look: 'normal', things: {}, alwaysReady: false, replyLength: 'normal', roam: 'all', starts: 2, compact: 'big', storageLimit: 100,
 };
 
 export const calls = {
@@ -63,9 +65,9 @@ export const calls = {
   'documents.update': z.object({ id, text: text(200_000) }), 'documents.delete': z.object({ id }),
   'engine.status': none, 'engine.localModels': none, 'engine.onlineModels': none, 'engine.connect': none, 'engine.setKey': z.object({ key: z.string().trim().min(8, 'Use the whole key.').max(400, 'Use only the key itself.').regex(/^[\x21-\x7E]+$/, 'Use the whole key, without spaces.') }),
   'engine.disconnect': none, 'engine.hasKey': none, 'engine.download': z.object({ id: z.string().max(80) }), 'engine.pauseDownload': none, 'engine.usage': none,
-  'voice.start': z.object({ target: z.enum(['chat', 'practice', 'lesson']) }), 'voice.finishTurn': none, 'voice.stop': none, 'voice.state': none, 'voice.sample': z.object({ voice: z.number().int().min(0).max(10) }),
+  'voice.start': z.object({ target: z.enum(['chat', 'practice', 'lesson']) }), 'voice.finishTurn': none, 'voice.stop': none, 'voice.state': none, 'voice.sample': z.object({ voice: z.number().int().min(0).max(OTTER_VOICE) }),
   'audio.chunk': z.instanceof(Float32Array).refine((a) => a.length > 0 && a.length <= 8192), 'audio.played': z.object({ turn: z.number().int() }), 'audio.failed': z.object({ reason: z.string().max(300) }),
-  'pet.stroke': none, 'pet.compose': z.object({ on: z.boolean() }), 'pet.menu': none, 'pet.drag': z.object({ phase: z.enum(['start', 'end']) }), 'pet.hover': z.object({ over: z.boolean() }), 'pet.ready': none, 'ball.ready': none, 'ball.drag': z.object({ phase: z.enum(['start', 'end']) }),
+  'pet.stroke': none, 'pet.compose': z.object({ on: z.boolean() }), 'pet.menu': none, 'pet.drag': z.object({ phase: z.enum(['start', 'end']) }), 'pet.hover': z.object({ over: z.boolean() }), 'pet.ready': none, 'pet.show': z.object({ thing: z.enum(thingIds) }), 'ball.ready': none, 'ball.drag': z.object({ phase: z.enum(['start', 'end']) }),
   'panel.open': z.object({ page: z.enum(['chat', 'practice', 'notes', 'history', 'progress', 'settings']) }),
   'history.list': z.object({ search: z.string().max(200), kind: z.enum(kinds), offset: z.number().int().min(0).max(1_000_000) }), 'history.delete': z.object({ key: z.string().regex(/^[am]\d{1,15}$/) }), 'history.clear': none,
   'history.download': z.object({ search: z.string().max(200), kind: z.enum(kinds), format: z.enum(['csv', 'txt']) }),
@@ -97,7 +99,7 @@ export interface Events {
   'settings': T.Settings; 'data.changed': 'notes' | 'todos' | 'reminders' | 'memory' | 'documents' | 'chat' | 'progress' | 'history' | 'care'; 'panel.page': 'chat' | 'practice' | 'notes' | 'history' | 'progress' | 'settings';
   'chat.message': T.ChatMessage; 'chat.partial': { text: string }; 'chat.idle': null; 'practice.feedback': T.Feedback;
   'voice.state': { state: T.VoiceState; target: T.VoiceTarget }; 'voice.heard': { text: string; target: T.VoiceTarget }; 'voice.level': number; 'voice.problem': string;
-  'audio.capture': { on: boolean; device: string }; 'audio.play': { turn: number; pcm: Float32Array; rate: number; text: string; last: boolean }; 'audio.stop': null; 'audio.duck': boolean; 'audio.chirp': 'happy' | 'grumpy' | 'sleepy';
-  'pet.mood': { mood: T.PetMood; facing: 1 | -1; side: T.Side }; /** Its foot meets the ball now. */ 'pet.kick': null; 'ball.look': { live: boolean; angle: number; scale: number }; 'pet.bubble': T.Bubble | null; 'pet.config': { scale: number; name: string }; 'pet.tools': boolean; 'pet.place': { x: number; /** Its words go under it, because it is near the top. */ below: boolean }; /** Said by the computer's own voice. */ 'audio.speak': { turn: number; text: string; last: boolean; speed: number }; 'pet.breath': { full: number; seconds: number }; /** Hidden or locked away, so drawing can stop. */ 'pet.rest': boolean; 'engine.download': T.DownloadProgress;
+  'audio.capture': { on: boolean; device: string }; 'audio.play': { turn: number; pcm: Float32Array; rate: number; text: string; last: boolean; /** Starts with a soft otter sound. */ coo: boolean }; 'audio.stop': null; 'audio.duck': boolean; 'audio.chirp': 'happy' | 'grumpy' | 'sleepy';
+  'pet.mood': { mood: T.PetMood; facing: 1 | -1; side: T.Side; /** What it wears and what is in the air, by id. */ wear: string[]; /** The toy it plays with. */ thing: string | null }; /** Its foot meets the ball now. */ 'pet.kick': null; 'ball.look': { live: boolean; angle: number; scale: number }; 'pet.bubble': T.Bubble | null; 'pet.config': { scale: number; name: string }; 'pet.tools': boolean; 'pet.place': { x: number; /** Its words go under it, because it is near the top. */ below: boolean }; /** Said by the computer's own voice. */ 'audio.speak': { turn: number; text: string; last: boolean; speed: number }; 'pet.breath': { full: number; seconds: number }; /** Hidden or locked away, so drawing can stop. */ 'pet.rest': boolean; 'engine.download': T.DownloadProgress;
 }
 export type EventName = keyof Events;

@@ -19,4 +19,7 @@ export const ROPE = SIZE * 1.3;
 const ONE_HANDED = new Set<PetMood>(['idle', 'curious', 'wave', 'love', 'giggle', 'happy', 'grumpy', 'dizzy', 'confused', 'listen', 'think', 'talk', 'celebrate', 'encourage', 'alert', 'proud', 'surprised', 'excited', 'sad']);
 const OWN: Record<Side, PetMood[]> = { floor: [], left: ['climb', 'slide', 'peek'], right: ['climb', 'slide', 'peek'], top: ['climb', 'swing', 'peek', 'hang'] };
 /** What it can really show on this side. Juggling with one hand on the ceiling makes no sense, so there it just holds on. */
-export const fits = (mood: PetMood, side: Side): PetMood => (side === 'floor' || ['jump', 'fall', 'drag'].includes(mood) || ONE_HANDED.has(mood) || OWN[side].includes(mood) ? mood : side === 'top' ? 'hang' : 'idle');
+export const fits = (mood: PetMood, side: Side): PetMood => (side === 'floor' || ['jump', 'fall', 'drag', 'reach'].includes(mood) || ONE_HANDED.has(mood) || OWN[side].includes(mood) ? mood : side === 'top' ? 'hang' : 'idle');
+
+/** Its own voice, after the ten human ones: a warm voice made as small as an otter. Smaller means a higher pitch with a smaller mouth, at the same speed. */
+export const OTTER_VOICE = 11, OTTER = { of: 1, small: 1.24 };

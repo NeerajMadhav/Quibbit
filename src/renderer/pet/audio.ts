@@ -28,8 +28,8 @@ let out: { context: AudioContext; gain: GainNode; meter: AnalyserNode } | null =
 const speaker = () => { if (!out) { const context = new AudioContext({ latencyHint: 'interactive' }), gain = context.createGain(), meter = context.createAnalyser(); meter.fftSize = 256; gain.gain.value = volume; gain.connect(meter).connect(context.destination); out = { context, gain, meter }; } return out; };
 export function setVolume(v: number): void { volume = v; if (out) out.gain.gain.value = v; }
 
-function play(d: { turn: number; pcm: Float32Array; rate: number; last: boolean }): void {
-  const { context, gain } = speaker(); void context.resume();
+function play(d: { turn: number; pcm: Float32Array; rate: number; last: boolean; coo: boolean }): void {
+  const { context, gain } = speaker(); void context.resume(); if (d.coo) { chirp('coo'); endsAt = Math.max(endsAt, context.currentTime + 0.26); }
   if (d.pcm.length) { const buffer = context.createBuffer(1, d.pcm.length, d.rate); buffer.getChannelData(0).set(d.pcm); const node = context.createBufferSource(); node.buffer = buffer; node.connect(gain); const at = Math.max(context.currentTime + 0.02, endsAt); node.start(at); endsAt = at + buffer.duration + 0.06; playing.push(node); node.onended = () => { playing = playing.filter((n) => n !== node); }; }
   if (d.last) finish = setTimeout(() => { finish = null; void call('audio.played', { turn: d.turn }); }, Math.max(0, (endsAt - context.currentTime) * 1000) + 120);
 }
@@ -38,13 +38,13 @@ let spoken = 0, talking = false;
 function speak(d: { turn: number; text: string; last: boolean; speed: number }): void {
   const mine = spoken, done = () => { if (mine !== spoken) return; if (!speechSynthesis.pending) talking = false; if (d.last) void call('audio.played', { turn: d.turn }); };
   if (!d.text) { const wait = () => { if (mine !== spoken) return; if (speechSynthesis.speaking || speechSynthesis.pending) setTimeout(wait, 100); else done(); }; wait(); return; }
-  const u = new SpeechSynthesisUtterance(d.text), list = speechSynthesis.getVoices().filter((v) => v.localService && v.lang.startsWith('en')); u.voice = list.find((v) => /natural|zira|samantha|aria/i.test(v.name)) ?? list[0] ?? null; u.lang = 'en-US'; u.rate = d.speed; u.volume = volume; u.onstart = () => { talking = mine === spoken; }; u.onend = done; u.onerror = done; speechSynthesis.speak(u);
+  const u = new SpeechSynthesisUtterance(d.text), list = speechSynthesis.getVoices().filter((v) => v.localService && v.lang.startsWith('en')); u.voice = list.find((v) => /natural|zira|samantha|aria/i.test(v.name)) ?? list[0] ?? null; u.lang = 'en-US'; u.rate = d.speed; u.pitch = 1.3; u.volume = volume; u.onstart = () => { talking = mine === spoken; }; u.onend = done; u.onerror = done; speechSynthesis.speak(u);
 }
 
 function stopPlaying(): void { spoken++; talking = false; speechSynthesis.cancel(); if (finish) clearTimeout(finish); finish = null; for (const n of playing) { n.onended = null; n.stop(); } playing = []; endsAt = 0; if (out) { out.gain.gain.cancelScheduledValues(0); out.gain.gain.value = volume; } }
 
 /** Tiny squeaks, made from a gliding tone, so no sound files are needed. Otters squeak when they play. */
-const CHIRPS = { happy: [[900, 1500, 0], [1200, 1900, 0.11]], grumpy: [[420, 260, 0]], sleepy: [[700, 420, 0]] } as const;
+const CHIRPS = { /** Soft and close, as otters greet a friend. */ coo: [[560, 820, 0], [780, 640, 0.1]], happy: [[900, 1500, 0], [1200, 1900, 0.11]], grumpy: [[420, 260, 0]], sleepy: [[700, 420, 0]] } as const;
 export function chirp(kind: keyof typeof CHIRPS): void {
   const { context, gain } = speaker(); void context.resume();
   for (const [from, to, wait] of CHIRPS[kind]) { const at = context.currentTime + 0.01 + wait, tone = context.createOscillator(), shape = context.createGain(), off = 0.94 + Math.random() * 0.12; tone.type = 'triangle'; tone.frequency.setValueAtTime(from * off, at); tone.frequency.exponentialRampToValueAtTime(to * off, at + 0.08); shape.gain.setValueAtTime(0.0001, at); shape.gain.exponentialRampToValueAtTime(0.09, at + 0.02); shape.gain.exponentialRampToValueAtTime(0.0001, at + 0.13); tone.connect(shape).connect(gain); tone.start(at); tone.stop(at + 0.15); }

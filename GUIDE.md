@@ -79,7 +79,10 @@ From now on it comes back by itself when you sign in to your computer. Keep the 
 | Get a report | "Give me my weekly report", "How was my month?", "What did I do today?" |
 | Change the voice | "Speak slower", "Be louder", "Text only", "Answer in voice" |
 | Change the answers | "Keep it short", "Longer answers" |
-| Change the otter | "Stay at the bottom", "Use all four sides", "I'll call you Mochi", "Dance", "Climb", "Swing", "Play with the ball" |
+| Change the otter | "Stay at the bottom", "Use all four sides", "I'll call you Mochi", "Dance", "Climb", "Swing", "Play with the ball", "Build a snowman", "Show me your kite", "Put on your hat", "Take off your hat" |
+| Ask about English | "Is this correct: I have went there", "Say it better: I want leave tomorrow", "How to pronounce comfortable", "How do you spell necessary?", "Explain present perfect tense", "How do I say no politely?" |
+| Find or fix something | "Find my note about wifi", "Cancel it", "Bring it back", "Another one", "What did I just say?", "What did I say wrong?" |
+| Ask about the otter | "What can you do?", "How do you work?", "How reliable are you?", "Is my data private?" |
 | Change a break reminder | "Remind me to drink water every 2 hours", "Stop reminding me to move" |
 
 Reminders can repeat every day, weekday, week or month. For anything else, such as every two hours, the otter says so instead of setting a wrong one.
@@ -88,7 +91,7 @@ You can send the next message while it is still answering. It answers them in or
 
 ## 4. All settings
 
-Open them from the otter's right-click menu. Every change is saved at once.
+Open them from the otter's right-click menu. They are in five groups: **Otter**, **AI**, **Voice**, **About you** (also breaks and documents), and **Data and help**. Every change is saved at once.
 
 | Setting | Choices | At the start |
 |---|---|---|
@@ -98,7 +101,7 @@ Open them from the otter's right-click menu. Every change is saved at once.
 | Let online models see my documents | On, off | Off |
 | Let online models see what you remember about me | On, off | Off |
 | **Speak replies** | On: text and voice. Off: text only | On |
-| Voice | Ten voices, or the computer's own voice (fastest) | Emma |
+| Voice | The otter's own small voice, ten human voices, or the computer's voice (fastest) | Otter |
 | Speaking speed, volume, microphone | | 1.0, 0.9, system default |
 | Length of answers | Short, normal, more detail | Normal |
 | **How active** | Calm, normal, playful | Normal |
@@ -106,6 +109,7 @@ Open them from the otter's right-click menu. Every change is saved at once.
 | Where it walks | All four sides, only the bottom | All four sides |
 | Starts a chat by itself | Never, at most 2 or 5 times a day | At most 2 |
 | Quiet mode | Sits still and silent. Reminders still show | Off |
+| Look | Normal, or one of six: Winter, Spring, Summer, Rainy, Autumn, Celebration. Each has 25 things, and you choose which ones it uses. "Follow the season" changes the look with the date and the place where you live | Normal |
 | Small sounds | Squeaks when you tap it | On |
 | Always ready to talk | Keeps voice and AI loaded, about 1 GB | Off |
 | Come back by itself when the computer starts | On, off | On |
@@ -125,10 +129,10 @@ Open them from the otter's right-click menu. Every change is saved at once.
 
 | Choice | How |
 |---|---|
-| A model you already have in Ollama | Settings, AI on this laptop, Use. Ollama does not need to run |
-| A better local model | Settings, AI on this laptop, Download (1.3 to 3.1 GB). It can pause and continue |
-| Free online models | Settings, AI online: allow it, press "Connect with OpenRouter" and sign in in your browser |
-| Another online service that works like OpenAI's | Settings, AI online, "Use another service or paste a key" |
+| A model you already have in Ollama | Settings, AI, AI on this laptop, Use. Ollama does not need to run |
+| A better local model | Settings, AI, AI on this laptop, Download (1.3 to 3.1 GB). It can pause and continue |
+| Free online models | Settings, AI, AI online: allow it, press "Connect with OpenRouter" and sign in in your browser |
+| Another online service that works like OpenAI's | Settings, AI, AI online, "Use another service or paste a key" |
 
 Your key is encrypted by your system and is never written to a file you could share by accident. What you type or say is sent as text to the online service. Recordings, notes and reminders never are.
 
@@ -139,14 +143,14 @@ A very small model, such as `qwen2.5:0.5b`, answers quickly but can state wrong 
 This is optional and takes two minutes.
 
 1. Settings, About you, **Copy the prompt**.
-2. Paste it into an AI tool that knows you, such as ChatGPT, Gemini or Claude. It may ask you a few questions.
-3. Copy its answer, paste it into the box, and press **Save**.
+2. Paste it into an AI tool that knows you, such as ChatGPT, Gemini or Claude. If it knows you, it writes your profile at once. If not, it asks a few questions first. Answer them.
+3. Copy the finished profile, paste it into the box, and press **Save**.
 
 It covers your work, skills, projects, English, goals, coming events, interests, daily routine, what stresses and relaxes you, and how you like to be spoken to. You can also write lines yourself, such as `Goals: speak calmly in meetings`. Passwords, e-mail addresses and long numbers are left out by themselves.
 
 ### What it learns by itself
 
-You don't have to do anything for this. Open **Settings, What I've learned about you** to see it:
+You don't have to do anything for this. Open **Settings, About you, What I've learned about you** to see it:
 
 - **Facts** from what you say, such as your work and what you like. You can add, edit and forget them.
 - **From what you do**: when you usually focus or practise, how much water you drink, and which of its suggestions you like. It then suggests those more often.
@@ -208,7 +212,7 @@ How the code is organised, and how to add things, is in [docs/architecture.md](d
 
 | What you see | What to do |
 |---|---|
-| The ball is in the way, or far off | Drag it somewhere else, or throw it. You can also tap the otter and press Talk |
+| The ball is in the way, or far off | Drag it somewhere else, or throw it. The ball always stays on top, so you can take it even from under a sleeping otter. Hold it near a sleeping otter and it wakes up to play. If the otter keeps running after it, set "How active" to Calm in Settings. You can also tap the otter and press Talk |
 | The ball does not turn red | Allow the microphone in your system's privacy settings, then pick it under Settings, Voice |
 | "I didn't catch that" again and again | Move closer to the microphone, or type. It understands spoken English only |
 | It writes but does not speak | Turn on "Speak replies" and turn off Quiet mode |
@@ -219,6 +223,6 @@ How the code is organised, and how to add things, is in [docs/architecture.md](d
 | It is in the way | Drag it elsewhere, or say "I'm in a meeting" |
 | It did not come back after a restart | The project folder was moved, or the setting is off. Run `npm start` once |
 | Windows blocks `Quibbit.exe` or the installer | It is not signed, and work laptops often block unknown programs. Ask whoever manages the laptop. `npm start` does not need the installer |
-| You want to go back to earlier data | Settings, Privacy and data, Restore an automatic backup |
+| You want to go back to earlier data | Settings, Data and help, Restore an automatic backup |
 
-For anything else, open Settings, Help, **Show diagnostics**. It lists versions, timings and recent errors, and contains nothing you said.
+For anything else, open Settings, Data and help, **Show diagnostics**. It lists versions, timings and recent errors, and contains nothing you said.

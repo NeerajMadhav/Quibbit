@@ -32,13 +32,19 @@ It lives on all four sides of the screen, and does on each what makes sense ther
 | Left and right | Climbs up and down paw over paw, clings, looks around, waves, peeks in from behind the edge, slips down, leaps off |
 | Top | Hangs by its paws, moves along hand over hand, lets down a vine and swings, looks around, waves, peeks in, drops down |
 
-It has a little weight. It speeds up and slows down, bounces after a fall, lands softly, and swings like a real pendulum. Put it down gently at an edge and it holds on. Holding on makes it tired, so it always comes down again. It has 52 poses, each drawn as you would really see it: walking and running from the side, and on a wall with its tummy to the wall, so you see its back and side. It only turns its head to greet or talk to you. Five needs (energy, boredom, loneliness, curiosity, annoyance) rise and fall all the time and decide what it does next.
+It has a little weight. It speeds up and slows down, bounces after a fall, lands softly, and swings like a real pendulum. Put it down gently at an edge and it holds on. Holding on makes it tired, so it always comes down again. It has 57 poses, each drawn as you would really see it: walking and running from the side, and on a wall with its tummy to the wall, so you see its back and side. It only turns its head to greet or talk to you. Five needs (energy, boredom, loneliness, curiosity, annoyance) rise and fall all the time and decide what it does next.
 
 Tap it and it answers, more strongly each time. Stroke it, carry it, throw it. If something goes well it is proud with you, and when you are sad it brings a hug.
 
 ![Every pose](docs/images/moods.png)
 
+Choose one of **six looks** in Settings: Winter, Spring, Summer, Rainy, Autumn or Celebration. Each has 25 things of its own: hats, scarves, glasses, weather, and toys such as a kite, a snowman or a cup of tea. You choose which ones it uses, or let the look follow the season every year. The normal look is the default.
+
+![The six looks](docs/images/looks.png)
+
 ### The ball
+
+**Play together.** Drag the ball near the otter and it runs after it, stretches and jumps. Let go or throw it, and it tries to catch it. It holds its catch in both paws, then throws the ball back to you. When it feels playful, it fetches the ball and starts the game itself.
 
 The ball is the microphone switch. **Grey is off, red is on.** It is about a quarter of the otter's size and easy to click.
 

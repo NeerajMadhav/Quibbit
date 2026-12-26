@@ -100,7 +100,7 @@ const likely = (d: Date) => d.getHours() >= 7 && d.getHours() < 22;
 export function parseRequest(input: string, now = Date.now()): ParsedRequest | null {
   const text = input.trim().replace(/^(?:please )?i (?:need|have|want) to remember to /i, 'remind me to ')
     // A timer is a reminder that says only that the time is up.
-    .replace(/^(?:please |can you |could you )*(?:set|start)(?: me)?(?: an?| the)? (?:([\w-]+[ -](?:and a half[ -])?(?:seconds?|minutes?|mins?|hours?)) timer|timer (?:for|of) (.+?))(?: (?:for|to) (?!\d)(.+?))?[.! ]*$/i, (_m, a, b, what) => `remind me in ${(a ?? b).replace(/-/g, ' ')} to ${what ?? 'know the time is up'}`);
+    .replace(/^(?:please |can you |could you )*(?:(?:set|start)(?: me)? )?(?:an? |the )?(?:([\w-]+[ -](?:and a half[ -])?(?:seconds?|minutes?|mins?|hours?)) timer|timer(?: for| of)? (?=\d|an? |one|two|three|four|five|six|ten|fifteen|twenty|thirty|forty|half)(.+?))(?: (?:for|to) (?!\d)(.+?))?[.! ]*$/i, (_m, a, b, what) => `remind me in ${(a ?? b).replace(/-/g, ' ')} to ${what ?? 'know the time is up'}`);
   if (text.length > 600) return null;
   if (!INTENT.test(text)) {
     const todo = TODO.exec(text); if (todo) { const t = cleanMessage((todo[1] ?? todo[2])!); return t ? { kind: 'todo', text: t } : null; }
@@ -124,7 +124,7 @@ export function parseRequest(input: string, now = Date.now()): ParsedRequest | n
   for (const r of found.filter((x) => x === best || !x.start.isCertain('hour')).sort((a, b) => b.index - a.index)) left = left.slice(0, r.index).replace(/\b(?:at|on|by|for|around|in)(?: the)?\s*$/i, '') + ' ' + left.slice(r.index + r.text.length);
   // A microphone often clips the first word: "…me set the reminder. I have a meeting." Only the second part matters.
   left = left.replace(/^\W*(?:\w+\W+){0,6}?(?:set|create|add|make|put)\b[^.?!]{0,16}\breminder\b[^.?!]{0,12}[.?!]\s*(?=\w)/i, '');
-  const message = cleanMessage(left.replace(/^(.*?\b(?:remind me|alert me|nudge me|ping me)) (?:after|before|when|once|as soon as) .{2,40}? to /i, '$1 to ')).replace(/^Know the time is up$/, 'Your time is up') || 'Reminder';
+  const message = cleanMessage(left.replace(/^(.*?\b(?:remind me|alert me|nudge me|ping me)) (?:after|before|when|once|as soon as) .{2,40}? to /i, '$1 to ')).replace(/^Know the time is up$/, 'Your time is up') || (/\bwake me\b/i.test(text) ? 'Wake up' : 'Reminder');
 
   if (repeat === 'monthly') {
     const h = best?.start.isCertain('hour') ? best.start.get('hour')! : null, plain = h !== null && !best!.start.isCertain('meridiem') && h <= 12 && !/noon|midnight/i.test(best!.text);

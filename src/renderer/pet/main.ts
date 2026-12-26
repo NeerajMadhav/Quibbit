@@ -1,6 +1,8 @@
 /** The character's window: animation, speech bubble, buttons, dragging and sound. It decides nothing by itself. */
 import { call, on } from '../shared/bridge.ts';
 import { blinking, paint } from '../shared/paint.ts';
+import { besides, SNOW } from '../shared/otter.ts';
+import { calmly } from '../../shared/looks.ts';
 import { ROPE, SIZE } from '../../shared/body.ts';
 import { Swing } from './swing.ts';
 import type { BubbleButton, PetMood, Side, VoiceState } from '../../shared/types.ts';
@@ -8,7 +10,7 @@ import { chirp, connectAudio, loudness, setVolume } from './audio.ts';
 
 const get = <T extends HTMLElement>(id: string) => document.querySelector<T>(`#${id}`)!;
 const canvas = get<HTMLCanvasElement>('otter'), bubble = get('bubble'), tools = get('tools'), form = get<HTMLFormElement>('compose'), input = get<HTMLInputElement>('message'), vine = get('vine'), body = get('body'), talk = get<HTMLButtonElement>('talk');
-const LIVELY = new Set<PetMood>(['walk', 'run', 'crawl', 'climb', 'jump', 'slide', 'swing', 'roll', 'juggle', 'dance', 'talk', 'happy', 'love', 'giggle', 'wave', 'dizzy', 'celebrate', 'drag', 'fall', 'alert', 'encourage', 'eat', 'groom', 'ball', 'excited', 'surprised', 'sing', 'cool']), still = matchMedia('(prefers-reduced-motion: reduce)');
+const LIVELY = new Set<PetMood>(['walk', 'run', 'crawl', 'climb', 'jump', 'slide', 'swing', 'roll', 'juggle', 'dance', 'talk', 'happy', 'love', 'giggle', 'wave', 'dizzy', 'celebrate', 'drag', 'fall', 'alert', 'encourage', 'eat', 'groom', 'ball', 'excited', 'surprised', 'sing', 'cool', 'snow', 'play', 'ready', 'reach', 'hold']), still = matchMedia('(prefers-reduced-motion: reduce)');
 let mood: PetMood = 'idle', facing = 1, pixels: Uint8Array = new Uint8Array(SIZE * SIZE), over = false, holding = false, voice: VoiceState = 'off', tilt = 0, pull = 0, pose = new DOMMatrix();
 /** What it holds on to. */
 let side: Side = 'floor', scale = 2, lastDraw = 0;
@@ -16,7 +18,7 @@ let side: Side = 'floor', scale = 2, lastDraw = 0;
 let shown: { mood: PetMood; side: Side } = { mood, side }, hidden = 0;
 const swinging = new Swing(); let rope = 0, lean = 0, squash = 0, spring = 0, airborne = false;
 /** Everything stays upright, because down is down. Only peeking in from the top, it hangs its head down. */
-const HOLD = 7; /** When it last kicked the ball, so the foot moves together with the ball. */ let kicked = -9;
+const HOLD = 7; /** When it last kicked the ball, so the foot moves together with the ball. */ let kicked = -9; /** When this mood began, and when a snowman was left half finished. */ let began = 0, left = -9; /** What it wears, and what it plays with. */ let wear: string[] = [], thing: string | null = null;
 
 /** How full its lungs are while breathing along: a smooth way from one amount to the next. */
 let lungs = { from: 0, to: 0, at: 0, seconds: 1 }, resting = false, paused = false;
@@ -33,7 +35,7 @@ function draw(): void {
   if (peeking !== was && !calm && mood !== 'drag') { hidden = Math.min(1, hidden + step * 6); if (hidden >= 1) shown = { mood, side }; } else { shown = { mood, side }; hidden = calm ? 0 : Math.max(0, hidden - step * 6); }
   const m = shown.mood, at = shown.side, wall = at === 'left' || at === 'right', peek = m === 'peek' && at !== 'floor';
   const flip = wall ? at === 'right' : facing < 0;
-  pixels = paint(canvas, m, { time: m === 'ball' && !calm ? 0.5 + Math.min(0.69, now - kicked - 0.5) : t, flip, blink: !calm && blinking(now), mouth: m === 'breathe' ? full(now) : loudness() }, at);
+  pixels = paint(canvas, m, { wear: calm ? calmly(wear) : wear, thing, heap: calm ? 0 : Math.max(0, 1 - (now - left) / 0.7), time: m === 'snow' ? (calm ? SNOW.admire + 0.5 : now - began) : m === 'play' ? (calm ? 2.6 : now - began) : m === 'ball' && !calm ? 0.5 + Math.min(0.69, now - kicked - 0.5) : t, flip, blink: !calm && blinking(now), mouth: m === 'breathe' ? full(now) : loudness() }, at);
   pose = new DOMMatrix(); if (hidden) pose = pose.translate(at === 'left' ? -hidden * half * 2 : at === 'right' ? hidden * half * 2 : 0, at === 'top' ? -hidden * half * 2 : 0);
   // On a wall it moves close, so its paws touch the edge of the screen.
   lean = calm ? (wall && !peek ? (at === 'left' ? -HOLD : HOLD) : 0) : near(lean, wall && !peek ? (at === 'left' ? -HOLD : HOLD) : 0, 0.3); if (lean) pose = pose.translate(lean * scale, 0);
@@ -51,7 +53,12 @@ function draw(): void {
   setTimeout(draw, calm && m !== 'talk' ? 500 : smooth && !calm ? 33 : LIVELY.has(m) || m === 'breathe' ? 66 : m === 'sleep' ? 320 : 160);
 }
 
-on('pet.mood', (m) => { mood = m.mood; facing = m.facing; side = m.side; canvas.dataset.side = side; canvas.dataset.mood = mood; });
+on('pet.mood', (m) => {
+  const now = performance.now() / 1000, t = now - began; wear = m.wear;
+  // Called away from its toy, it steps back from where it stood. A snowman falls to a heap.
+  if (m.mood !== mood || m.thing !== thing) { if (!still.matches) { const away = besides(mood, t, thing); if (away) lean = (m.facing < 0 ? 1 : -1) * away; if (mood === 'snow' && t > 1.5 && t < SNOW.melt + 2) left = now; } began = now; }
+  mood = m.mood; facing = m.facing; side = m.side; thing = m.thing; canvas.dataset.side = side; canvas.dataset.mood = mood; canvas.dataset.wear = wear.join(' '); canvas.dataset.thing = thing ?? '';
+});
 on('pet.kick', () => { kicked = performance.now() / 1000; });
 on('pet.place', ({ x, below }) => { body.style.left = `${x}px`; document.body.classList.toggle('below', below); });
 on('pet.config', ({ scale: k, name }) => { scale = k; canvas.style.width = canvas.style.height = `${SIZE * k}px`; canvas.ariaLabel = `${name} the otter`; input.placeholder = `Type to ${name}`; void call('settings.get').then((s) => setVolume(s.volume)); });

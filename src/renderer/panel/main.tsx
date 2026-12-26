@@ -3,7 +3,7 @@ import { Component, useCallback, useEffect, useMemo, useRef, useState, type Reac
 import { createRoot } from 'react-dom/client';
 import type { PetMood, Settings as S, VoiceState, VoiceTarget } from '../../shared/types.ts';
 import { call, on } from '../shared/bridge.ts';
-import { AppContext, Field, Otter, Switch, useApp, type Page } from './parts.tsx';
+import { AppContext, Field, Icon, Otter, Switch, useApp, type Page, type SettingsPart } from './parts.tsx';
 import { Chat } from './Chat.tsx';
 import { Practice } from './Practice.tsx';
 import { Notes } from './Notes.tsx';
@@ -12,7 +12,7 @@ import { History } from './History.tsx';
 import { About } from './Care.tsx';
 import { LocalChoice, OnlineChoice, Settings } from './Settings.tsx';
 
-const pages: Record<Page, [string, () => ReactNode]> = { chat: ['Chat', Chat], practice: ['Practice', Practice], notes: ['Notes', Notes], history: ['History', History], progress: ['Progress', Progress], settings: ['Settings', Settings] };
+const pages: Record<Page, [string, (p: { part: SettingsPart }) => ReactNode]> = { chat: ['Chat', Chat], practice: ['Practice', Practice], notes: ['Notes', Notes], history: ['History', History], progress: ['Progress', Progress], settings: ['Settings', Settings] };
 const moodFor: Record<VoiceState, PetMood> = { off: 'idle', listening: 'listen', thinking: 'think', speaking: 'talk' };
 
 function Welcome() {
@@ -27,16 +27,16 @@ function Welcome() {
 }
 
 function App() {
-  const [settings, setSettings] = useState<S>(), [page, setPage] = useState<Page>('chat'), [voice, setVoice] = useState<{ state: VoiceState; target: VoiceTarget }>({ state: 'off', target: 'chat' }), [toast, setToast] = useState<{ text: string; undo: boolean } | null>(null); const timer = useRef<ReturnType<typeof setTimeout>>(undefined), [broken, setBroken] = useState(false);
+  const [settings, setSettings] = useState<S>(), [page, setPage] = useState<Page>('chat'), [part, setPart] = useState<SettingsPart>('otter'), [voice, setVoice] = useState<{ state: VoiceState; target: VoiceTarget }>({ state: 'off', target: 'chat' }), [toast, setToast] = useState<{ text: string; undo: boolean } | null>(null); const timer = useRef<ReturnType<typeof setTimeout>>(undefined), [broken, setBroken] = useState(false);
   const tell = useCallback((text: string, undo = false) => { clearTimeout(timer.current); setToast({ text, undo }); timer.current = setTimeout(() => setToast(null), 4000 + text.length * 50); }, []);
   const attempt = useCallback(async (work: () => Promise<unknown>) => { try { await work(); return true; } catch (e) { tell((e as Error).message); return false; } }, [tell]);
   useEffect(() => { call('settings.get').then(setSettings, () => setBroken(true)); void call('voice.state').then(setVoice); const offs = [on('settings', setSettings), on('panel.page', setPage), on('voice.state', setVoice), on('voice.problem', (t) => tell(t))]; 
     // Whatever a page forgot to handle is still told to the person.
     const missed = (e: PromiseRejectionEvent) => { e.preventDefault(); tell(e.reason instanceof Error ? e.reason.message : 'Something went wrong. Please try again.'); }; addEventListener('unhandledrejection', missed);
     return () => { offs.forEach((o) => o()); removeEventListener('unhandledrejection', missed); }; }, [tell]);
-  const value = useMemo(() => settings && { settings, voice, tell, attempt, go: setPage, update: async (s: Partial<S>) => { await attempt(async () => setSettings(await call('settings.update', s))); } }, [settings, voice, tell, attempt]);
+  const value = useMemo(() => settings && { settings, voice, tell, attempt, go: (p: Page, to: SettingsPart = 'otter') => { setPart(to); setPage(p); }, update: async (s: Partial<S>) => { await attempt(async () => setSettings(await call('settings.update', s))); } }, [settings, voice, tell, attempt]);
   if (broken) throw new Error('No settings'); if (!value) return null; const View = pages[page][1];
-  return <AppContext.Provider value={value}>{!value.settings.onboarded ? <Welcome /> : <div className="frame"><nav aria-label="Pages"><div className="brand"><Otter mood={moodFor[voice.state]} size={2} /><span>{value.settings.petName}</span></div>{(Object.keys(pages) as Page[]).map((p) => <button type="button" key={p} aria-current={page === p ? 'page' : undefined} onClick={() => setPage(p)}>{pages[p][0]}</button>)}{voice.state !== 'off' && <p className="live"><i />Microphone on</p>}</nav><main key={page}><View /></main></div>}
+  return <AppContext.Provider value={value}>{!value.settings.onboarded ? <Welcome /> : <div className="frame"><nav aria-label="Pages"><div className="brand"><Otter mood={moodFor[voice.state]} size={2} /><span>{value.settings.petName}</span></div>{(Object.keys(pages) as Page[]).map((p) => <button type="button" key={p} aria-current={page === p ? 'page' : undefined} onClick={() => { setPart('otter'); setPage(p); }}><Icon name={p} /><span>{pages[p][0]}</span></button>)}{voice.state !== 'off' && <p className="live"><i />Microphone on</p>}</nav><main key={page}><View part={part} /></main></div>}
     <div className="toast" role="status">{toast && <p>{toast.text}{toast.undo && <button type="button" onClick={() => { setToast(null); void attempt(() => call('undo')); }}>Undo</button>}<button type="button" aria-label="Dismiss" onClick={() => setToast(null)}>×</button></p>}</div></AppContext.Provider>;
 }
 

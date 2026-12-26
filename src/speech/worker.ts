@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
+import { OTTER, OTTER_VOICE } from '../shared/body.ts';
 import { Phonemizer, parseLexicon } from './phonemes.ts';
 import { clarity, looksUnfinished, tidyTranscript } from './turns.ts';
 
@@ -82,11 +83,14 @@ function speak(): void {
   const tts = new sherpa.OfflineTts({ model: { kokoro: { model: join(k, 'model.int8.onnx'), voices: join(k, 'voices.bin'), tokens: join(k, 'tokens.txt'), lexicon }, numThreads: Math.max(2, Math.min(6, Math.floor(cpus().length / 2))), provider: 'cpu' }, maxNumSentences: 1 });
   const phonemizer = new Phonemizer(parseLexicon(readFileSync(lexicon, 'utf8')));
   const known = new Set(readFileSync(join(k, 'tokens.txt'), 'utf8').split('\n').map((l) => l.replace(/ \d+\s*$/, '')).filter(Boolean)); known.add(' ');
-  const say = (text: string, sid: number, speed: number) => {
+  // The otter speaks slower here and is played faster, so only its size changes and not its speed.
+  const say = (text: string, voice: number, pace: number) => {
+    const small = voice === OTTER_VOICE ? OTTER.small : 1, sid = small === 1 ? voice : OTTER.of, speed = pace / small;
     const p = [...phonemizer.sentence(text)].filter((c) => known.has(c)).slice(0, 480); if (!p.length) return null;
-    return tts.generate({ text: '', sid, speed, enableExternalBuffer: false, generationConfig: { sid, speed, phonemeCodepoints: [p.map((c) => c.codePointAt(0)!)] } }) as { samples: Float32Array; sampleRate: number };
+    const a = tts.generate({ text: '', sid, speed, enableExternalBuffer: false, generationConfig: { sid, speed, phonemeCodepoints: [p.map((c) => c.codePointAt(0)!)] } }) as { samples: Float32Array; sampleRate: number };
+    return { samples: a.samples, sampleRate: Math.round(a.sampleRate * small) };
   };
-  say('Hi.', 7, 1);
+  say('Hi.', OTTER_VOICE, 1);
   let queue: any[] = [], busy = false;
   const next = () => {
     const job = queue.shift(); if (!job) { busy = false; return; } busy = true;

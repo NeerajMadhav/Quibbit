@@ -60,6 +60,7 @@ export interface Settings {
   /** Minutes between care reminders. 0 is off. */
   water: number; waterGoal: number; move: number; eyes: number; lateNudge: boolean;
   /** Optional facts the user pasted, one "Label: value" per line. */
+  /** How the otter is dressed. `season` changes with the time of year. */ look: 'normal' | 'season' | Look; /** The things chosen for each look, by id. A look that is missing has its first set. */ things: Partial<Record<Look, string[]>>;
   about: string; sounds: boolean; /** Keeps voice and AI loaded: quicker first reply, much more memory. */ alwaysReady: boolean;
   replyLength: 'short' | 'normal' | 'long'; /** Which edges of the screen it may walk on. */ roam: 'all' | 'floor'; /** How often a day it may start a chat by itself. */ starts: 0 | 2 | 5;
   /** When old chats are replaced by short digests, and the size in MB that triggers it. */ compact: 'off' | 'big' | 'month' | 'week'; storageLimit: 50 | 100 | 250;
@@ -78,7 +79,9 @@ export interface HistoryItem { key: string; at: number; kind: HistoryKind; title
 
 export type PetMood = 'idle' | 'sit' | 'sleep' | 'yawn' | 'groom' | 'walk' | 'run' | 'crawl' | 'climb' | 'jump' | 'slide' | 'swing' | 'drag' | 'fall' | 'roll' | 'juggle' | 'eat' | 'dance' | 'swim'
   | 'happy' | 'love' | 'giggle' | 'wave' | 'curious' | 'grumpy' | 'dizzy' | 'confused' | 'listen' | 'think' | 'talk' | 'celebrate' | 'encourage' | 'alert' | 'note' | 'drink' | 'stretch' | 'breathe' | 'work'
-  | 'proud' | 'shy' | 'surprised' | 'excited' | 'sad' | 'bored' | 'hug' | 'cool' | 'sing' | 'read' | 'relieved' | 'peek' | 'hang' | 'ball';
+  | 'proud' | 'shy' | 'surprised' | 'excited' | 'sad' | 'bored' | 'hug' | 'cool' | 'sing' | 'read' | 'relieved' | 'peek' | 'hang' | 'ball' | 'snow' | 'play' | 'ready' | 'reach' | 'hold';
+/** See shared/looks.ts. */
+export type Look = 'winter' | 'spring' | 'summer' | 'rainy' | 'autumn' | 'festive';
 /** The edge of the screen its paws are on. */
 export type Side = 'floor' | 'left' | 'right' | 'top';
 /** How the otter feels overall. It comes from its needs, not from a script. */

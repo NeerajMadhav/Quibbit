@@ -8,33 +8,15 @@
  * To add a mood, add one entry to `poses` and its name to `PetMood`.
  */
 import { fits, SIZE } from '../../shared/body.ts';
+import { thing } from '../../shared/looks.ts';
+import { CREAM, DARK, EYE, FISH, FOAM, FUR, GOLD, Grid, KELP, LIGHT, OUT, palette, PINK, SCARF, SCARF2, SHELL, SNOWY, STONE, TONGUE, WATER, WHITE, type Point } from './grid.ts';
+import { band as neckBand, drawAir, drawFace, drawHat, scarf as neckScarf, TOYS, type Toy } from './things.ts';
 import type { PetMood, Side } from '../../shared/types.ts';
 
-export { SIZE };
-/** 0 is transparent. */
-export const palette = ['', '#33201a', '#8a5a3c', '#6d4430', '#fbeedb', '#a87450', '#ffffff', '#1d1210', '#f2a08f', '#d9534f', '#f26b4e', '#c84a33', '#ffd166', '#6cc3d8', '#c3e9f0', '#e9b98f', '#4f9a80', '#8f9aa3', '#f4a261'] as const;
-const [OUT, FUR, DARK, CREAM, LIGHT, WHITE, EYE, PINK, TONGUE, SCARF, SCARF2, GOLD, WATER, FOAM, SHELL, KELP, STONE, FISH] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
-
-export interface Frame { time: number; blink: boolean; mouth: number; /** The whole picture will be mirrored, so signs such as "?" are drawn mirrored to come out right. */ flip?: boolean }
+export { palette, SIZE };
+export interface Frame { time: number; blink: boolean; mouth: number; /** The whole picture will be mirrored, so signs such as "?" are drawn mirrored to come out right. */ flip?: boolean; /** What it wears and what is in the air. */ wear?: readonly string[]; /** What it plays with, for `play`. */ thing?: string | null; /** What is left of a snowman when it was interrupted, from 1 (all of the snow) to 0. */ heap?: number }
 type Eyes = 'open' | 'closed' | 'happy' | 'wide' | 'up' | 'side' | 'dizzy' | 'cross' | 'sleepy' | 'down';
 type Mouth = 'smile' | 'open' | 'small' | 'wavy' | 'big' | 'frown' | 'tongue';
-type Point = [number, number];
-
-class Grid {
-  px = new Uint8Array(SIZE * SIZE); /** What it holds on to, and how far through a pull it is, from -1 to 1. */ grip: 'floor' | 'wall' | 'top' = 'floor'; pull = 0;
-  /** How the head is seen: 0 is from the front, 1 is partly turned to the right, 2 is fully from the side. Negative is to the left. */ look = 0; flip = false;
-  set(x: number, y: number, c: number): void { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < SIZE && y < SIZE) this.px[y * SIZE + x] = c; }
-  get(x: number, y: number): number { return x < 0 || y < 0 || x >= SIZE || y >= SIZE ? 0 : this.px[y * SIZE + x]!; }
-  oval(cx: number, cy: number, rx: number, ry: number, c: number): void { for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let x = Math.floor(cx - rx); x <= cx + rx; x++) if (((x - cx) / (rx + 0.35)) ** 2 + ((y - cy) / (ry + 0.35)) ** 2 <= 1) this.set(x, y, c); }
-  /** A line whose thickness can taper, used for tails, limbs and bodies. */
-  line(x0: number, y0: number, x1: number, y1: number, c: number, from = 1, to = from): void { const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2)); for (let i = 0; i <= n; i++) { const k = i / n, x = x0 + (x1 - x0) * k, y = y0 + (y1 - y0) * k, w = from + (to - from) * k; if (w <= 1) this.set(x, y, c); else this.oval(x, y, w / 2, w / 2, c); } }
-  dots(list: Point[], c: number, dx = 0, dy = 0): void { for (const [x, y] of list) this.set(x + dx, y + dy, c); }
-  /** A sign that must stay readable. It is mirrored around its own middle when the picture will be. */
-  sign(list: Point[], c: number, middle: number, dy = 0): void { this.dots(this.flip ? list.map(([x, y]) => [2 * middle - x, y]) : list, c, 0, dy); }
-  turn(angle: number): void { const old = this.px, c = Math.cos(angle), s = Math.sin(angle), mx = 26, my = 34; this.px = new Uint8Array(SIZE * SIZE); for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) { const u = Math.round(c * (x - mx) + s * (y - my) + mx), v = Math.round(-s * (x - mx) + c * (y - my) + my); if (u >= 0 && v >= 0 && u < SIZE && v < SIZE) this.px[y * SIZE + x] = old[v * SIZE + u]!; } }
-  /** A single dark outline around the whole shape keeps it readable on any wallpaper. */
-  outline(): void { const add: number[] = []; for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if (!this.get(x, y) && (this.get(x - 1, y) || this.get(x + 1, y) || this.get(x, y - 1) || this.get(x, y + 1))) add.push(y * SIZE + x); for (const i of add) this.px[i] = OUT; }
-}
 
 /** One eye. `s` is which side of the face it is on. */
 function eye(g: Grid, x: number, y: number, eyes: Eyes, blink: boolean, s: number): void {
@@ -56,9 +38,10 @@ function profile(g: Grid, cx: number, cy: number, eyes: Eyes, mouth: Mouth, blin
   g.oval(x(5), cy + 6 - up * 0.6, 5.4, 3.2, CREAM); g.oval(x(8), cy + 4.4 - up, 4.4, 3.2, CREAM);
   g.oval(x(-6), cy - 5, 2.6, 2.6, DARK); g.oval(x(-6), cy - 4.7, 1.2, 1.2, LIGHT);
   eye(g, x(3), cy - 1 - up * 0.5, eyes === 'side' ? (w > 0 ? 'side' : 'open') : eyes, blink, -w); g.dots([[x(-1), cy + 4], [x(0), cy + 4], [x(1), cy + 4], [x(0), cy + 5]], PINK);
-  g.oval(x(11.4), cy + 1.4 - up, 1.7, 1.5, EYE); g.set(x(11), cy + 0.4 - up, LIGHT);
+  g.oval(x(11.4), cy + 1.4 - up, 1.7, 1.5, EYE); g.set(x(11), cy + 0.4 - up, LIGHT); 
   const m = cy + 6 - up; if (mouth === 'big' || mouth === 'open') { g.oval(x(7.4), m + 0.6, mouth === 'big' ? 2.8 : 1.6, mouth === 'big' ? 1.8 : 1, OUT); g.oval(x(7), m + (mouth === 'big' ? 1.6 : 1), mouth === 'big' ? 1.6 : 0.6, 0.5, TONGUE); }
   else { g.dots(mouth === 'frown' ? [[x(10), m + 1], [x(9), m], [x(8), m], [x(7), m + 1]] : mouth === 'small' ? [[x(10), m], [x(9), m], [x(8), m]] : [[x(11), m - 1], [x(10), m], [x(9), m], [x(8), m], [x(7), m], [x(6), m - 1]], OUT); if (mouth === 'tongue') g.dots([[x(9), m + 1], [x(8), m + 1], [x(9), m + 2]], TONGUE); }
+  drawFace(g, { x, cy: cy - up * 0.5, w }); drawHat(g, x(-1), cy - 4.4, 0.9, -w * 2, w);
 }
 /** Wide flat head, tiny low ears, big nose and pale cheeks: the features that make an otter an otter. */
 function head(g: Grid, cx: number, cy: number, eyes: Eyes, mouth: Mouth, blink = false, tilt = 0): void {
@@ -69,19 +52,20 @@ function head(g: Grid, cx: number, cy: number, eyes: Eyes, mouth: Mouth, blink =
   g.oval(cx, cy - 1, 11.5, 8.6, FUR); g.oval(cx, cy + 3, 12.6, 6.6, FUR); g.oval(cx + way, cy - 7, 5, 1.6, LIGHT);
   g.oval(cx + way * 2, cy + 6, 9.6, 4, CREAM); g.oval(nose - 4.4, cy + 4.4, 4.8, 3.8, CREAM); g.oval(nose + 4.4, cy + 4.4, 4.8, 3.8, CREAM);
   for (const s of [-1, 1]) { const x = nose + s * (s === way ? 5.4 : 6.6) - (s < 0 ? 0.2 : 0); eye(g, x, cy - 1, eyes, blink, s); if (s !== way) g.dots([[x + s * 2, cy + 3], [x + s * 3, cy + 3], [x + s * 4, cy + 3], [x + s * 3, cy + 4]], PINK); }
-  cx = nose; g.line(cx - 2, cy + 1, cx + 2, cy + 1, EYE); g.line(cx - 2, cy + 2, cx + 2, cy + 2, EYE); g.line(cx - 1, cy + 3, cx + 1, cy + 3, EYE); g.dots([[cx - 1, cy + 1], [cx, cy + 1]], LIGHT);
+  const middle = cx + way; cx = nose; g.line(cx - 2, cy + 1, cx + 2, cy + 1, EYE); g.line(cx - 2, cy + 2, cx + 2, cy + 2, EYE); g.line(cx - 1, cy + 3, cx + 1, cy + 3, EYE); g.dots([[cx - 1, cy + 1], [cx, cy + 1]], LIGHT);
   const m = cy + 5;
   if (mouth === 'smile' || mouth === 'tongue') { g.dots([[cx, m - 1], [cx, m], [cx - 1, m + 1], [cx - 2, m + 1], [cx - 3, m], [cx + 1, m + 1], [cx + 2, m + 1], [cx + 3, m]], OUT); if (mouth === 'tongue') g.dots([[cx, m + 2], [cx + 1, m + 2], [cx, m + 3], [cx + 1, m + 3]], TONGUE); }
   else if (mouth === 'small') g.dots([[cx - 1, m + 1], [cx, m + 1], [cx + 1, m + 1]], OUT);
   else if (mouth === 'frown') g.dots([[cx - 2, m + 2], [cx - 1, m + 1], [cx, m + 1], [cx + 1, m + 1], [cx + 2, m + 2]], OUT);
   else if (mouth === 'wavy') g.dots([[cx - 3, m + 1], [cx - 2, m], [cx - 1, m + 1], [cx, m + 1], [cx + 1, m], [cx + 2, m + 1], [cx + 3, m]], OUT);
   else { const big = mouth === 'big'; g.oval(cx, m + 1.5, big ? 3 : 1.6, big ? 2 : 1.2, OUT); g.oval(cx, m + (big ? 3 : 2), big ? 1.8 : 0.8, 0.5, TONGUE); }
+  drawFace(g, { x: (n) => nose + n, cy, w: 0, way }); drawHat(g, middle, cy - 5, 1.04, Math.sign(tilt), 0);
 }
 const whiskers = (g: Grid, cx: number, cy: number, w = 0) => { if (Math.abs(g.look) === 2) return; if (g.look) { const s = -g.look; g.line(cx + s * 13, cy + 4, cx + s * 16, cy + 3 + w, OUT); g.line(cx + s * 13, cy + 6, cx + s * 16, cy + 7 - w, OUT); return; } for (const s of [-1, 1]) { g.line(cx + s * 13, cy + 4, cx + s * 16, cy + 3 + w, OUT); g.line(cx + s * 13, cy + 6, cx + s * 16, cy + 7 - w, OUT); } };
-function scarf(g: Grid, cx: number, y: number, sway = 0): void { g.oval(cx, y, 7, 1.3, SCARF); g.line(cx - 5, y + 1, cx + 5, y + 1, SCARF2); g.line(cx + 5, y + 1, cx + 6 + sway, y + 5, SCARF, 3, 2); g.set(cx + 6 + sway, y + 6, SCARF2); }
+function scarf(g: Grid, cx: number, y: number, sway = 0): void { if (neckScarf(g, cx, y, sway)) return; g.oval(cx, y, 7, 1.3, SCARF); g.line(cx - 5, y + 1, cx + 5, y + 1, SCARF2); g.line(cx + 5, y + 1, cx + 6 + sway, y + 5, SCARF, 3, 2); g.set(cx + 6 + sway, y + 6, SCARF2); }
 
 /** From the side it goes round the neck at a slant, and its end flies behind. `x`, `y` is the middle of the head. */
-function band(g: Grid, x: number, y: number, fly = 0): void { g.line(x - 9, y + 5, x + 1, y + 12, SCARF, 3.4); g.line(x - 8, y + 6.5, x, y + 12.5, SCARF2); g.line(x - 9, y + 6, x - 13 - fly, y + 9 - fly * 0.6, SCARF, 3, 2); g.set(x - 14 - fly, y + 9 - fly * 0.6, SCARF2); }
+function band(g: Grid, x: number, y: number, fly = 0): void { if (neckBand(g, x, y, fly)) return; g.line(x - 9, y + 5, x + 1, y + 12, SCARF, 3.4); g.line(x - 8, y + 6.5, x, y + 12.5, SCARF2); g.line(x - 9, y + 6, x - 13 - fly, y + 9 - fly * 0.6, SCARF, 3, 2); g.set(x - 14 - fly, y + 9 - fly * 0.6, SCARF2); }
 interface Body { l?: Point; r?: Point; lift?: number; wag?: number; kick?: number; tail?: boolean }
 /** Standing or sitting. Paws are end points, so each mood only moves the arms. */
 function upright(g: Grid, t: number, o: Body = {}): void {
@@ -128,6 +112,39 @@ const zed = (g: Grid, t: number, x0: number, y0: number) => { const n = Math.flo
 const steps = (p: number, reach: number, y = 49, lift = 2): Point[] => [[12, 0], [15, Math.PI], [29, Math.PI], [32, 0]].map(([x, off]) => [x! + Math.sin(p + off!) * reach, y - Math.max(0, Math.cos(p + off!)) * lift]);
 
 type Extra = ((g: Grid) => void) | void;
+
+const part = (t: number, from: number, to: number) => { const k = Math.min(1, Math.max(0, (t - from) / (to - from))); return k * k * (3 - 2 * k); };
+/** How long it plays with one toy, in seconds. Like the snowman, this starts at 0 when the otter starts. */
+export const PLAY = 13;
+/** A toy pops up a little too big, settles, and shrinks away at the end. */
+const pop = (t: number) => (t < 1.15 ? part(t, 0.7, 1.05) * 1.12 : t < 1.35 ? 1.06 : 1) * (1 - part(t, PLAY - 0.9, PLAY - 0.4));
+/** Building a snowman, told as one small story, in seconds. Unlike the other moods it starts at 0, when the otter starts. */
+export const SNOW = { body: 5, head: 8.5, dress: 11.5, admire: 13.6, melt: 17.4, away: 21, end: 22 };
+/** It steps aside to make room for the snowman, and comes back at the end. */
+export const aside = (t: number): number => Math.round(10 * (part(t, 0, 0.8) - part(t, SNOW.away, SNOW.end)));
+/** How far it stands to the side during this mood, so it can step back smoothly when it is called away. */
+export const besides = (mood: PetMood, t: number, id: string | null): number => (mood === 'snow' ? aside(Math.min(t, SNOW.end)) : mood === 'play' && TOYS[id ?? '']?.how === 'beside' ? 10 * (part(t, 0, 0.7) - part(t, PLAY - 0.8, PLAY)) : 0);
+/** A ball of snow, lit from above on the left. */
+const snowball = (g: Grid, x: number, y: number, rx: number, ry = rx) => { g.oval(x, y, rx, ry, FOAM); g.oval(x - rx * 0.12, y - ry * 0.14, rx * 0.84, ry * 0.84, WHITE); };
+/** Everything made of snow, and where the paws are needed, seen in the finished picture. */
+function snowman(g: Grid, t: number): Point {
+  const melt = part(t, SNOW.melt, SNOW.away), wet = melt * (1 - part(t, SNOW.away, SNOW.end)), /* At the very end the slush, the hat and the carrot sink away together. */ gone = part(t, SNOW.away, SNOW.end - 0.1) * 12, at = (y: number) => 50 - (50 - y) * (1 - melt) + gone, wide = 1 + melt * 0.12, X = 42;
+  if (wet > 0.05) { g.oval(X, 50, 8.6 * wet, 0.9, WATER); g.oval(X - 1, 49.7, 5 * wet, 0.4, FOAM); }
+  // The first ball gets bigger while it is rolled to and fro. The others are made in its paws and lifted on.
+  const base = 1.4 + 5.8 * part(t, 0.8, SNOW.body - 0.4), roll = t < SNOW.body ? Math.sin(t * 4) * 1.4 * Math.min(1, SNOW.body - t) - 5 * (1 - part(t, 0.8, SNOW.body - 0.4)) : 0; let paw: Point = [X + roll - base, 50 - base];
+  if (melt < 0.93 && t > 0.7) { snowball(g, X + roll, at(50.2 - base), base * wide, base * (1 - melt)); if (t < SNOW.body) g.set(X + roll + Math.cos(t * 4) * base * 0.5, 50 - base + Math.sin(t * 4) * base * 0.5, SNOWY); }
+  for (const [from, to, r, y] of [[SNOW.body, SNOW.head, 5.2, 34], [SNOW.head, SNOW.dress, 4.1, 26]] as const) {
+    if (t < from || melt > 0.93) continue; const made = part(t, from, from + (to - from) * 0.5), up = part(t, from + (to - from) * 0.5, to - 0.4), size = 1 + (r - 1) * made, x = 31.5 + size * 0.5 + (X - 31.5 - size * 0.5) * up, h = 37 + (y - 37) * up - Math.sin(up * Math.PI) * 4;
+    snowball(g, x, at(h), size * wide, size * (1 - melt * 0.9)); if (t < to) paw = [x - size, h + 1];
+  }
+  if (t > SNOW.dress) {
+    const s = t - SNOW.dress, y = at(26); paw = s < 1.4 ? [37, 25 - s * 3] : [X - 6, 34];
+    if (s > 0.3) { g.set(X - 2, y - 1, EYE); g.set(X + 1, y - 1, EYE); for (const k of [31.5, 35]) g.set(X - 0.4, at(k), EYE); } if (s > 0.8) { g.line(X - 1, y + 0.6, X - 4, y + 0.6, FISH); g.set(X - 1, y + 1.6, FISH); }
+    if (s > 1.1 && melt < 0.6) { g.line(X + 5, at(33), X + 8, at(29), DARK); g.set(X + 8, at(31), DARK); }
+    if (s > 1.4) { const drop = (1 - part(s, 1.4, 1.8)) * 4, top = y - 3 - drop; g.line(X - 5, top, X + 4, top, OUT); for (let i = 1; i < 6; i++) g.line(X - 3, top - i, X + 2, top - i, i === 1 ? SCARF : STONE); }
+  }
+  return paw;
+}
 /** What each returns is drawn after the outline: hearts, water and whiskers look better without one. */
 const poses: Record<PetMood, (g: Grid, f: Frame) => Extra> = {
   // Resting
@@ -198,6 +215,34 @@ const poses: Record<PetMood, (g: Grid, f: Frame) => Extra> = {
   hang(g, f) { const s = Math.round(wave(f.time, 1.6) * 2); g.grip = 'top'; upright(g, f.time); scarf(g, 26, 27, s); head(g, 26, 17, wave(f.time, 0.8) > 0.4 ? 'side' : 'open', 'smile', f.blink); return (e) => whiskers(e, 26, 17); },
   // The ball is a thing of its own (features/pet/ball.ts). Time starts at each kick, so the foot moves when the ball does, and the eyes follow it.
   ball(g, f) { const t = f.time % 1.2, foot = Math.round(Math.max(0, 1 - Math.abs(t - 0.06) / 0.16) * 8), high = t > 0.12 && t < 0.42; g.look = 1; upright(g, f.time * 2, { l: [15, 32 - foot * 0.5], r: [36, 34 - foot * 0.6] }); if (foot) { g.line(30, 44, 34 + foot * 0.8, 47 - foot * 0.5, FUR, 6, 4.4); g.oval(35 + foot * 0.8, 46 - foot * 0.5, 2, 2.6, DARK); g.oval(32.6, 48.4, 4, 1.2, foot > 3 ? FUR : DARK); } scarf(g, 26, 26, foot ? -1 : 1); head(g, 27, 16 + (high ? 0 : 1), high ? 'side' : 'down', foot > 3 ? 'big' : high ? 'smile' : 'tongue', f.blink); return (e) => { if (foot > 3) e.dots([[47, 38], [49, 41], [48, 35]], FOAM); }; },
+  // The three moments of a ball game: about to jump, reaching for it, and having it. The ball itself is a window of its own.
+  ready(g, f) { const s = Math.round(wave(f.time, 13) * 1.5), low = 2; g.look = 1; upright(g, f.time * 4, { l: [17, 40], r: [36, 38], lift: -low + 1, kick: s }); scarf(g, 26 + s, 28); head(g, 27 + s, 18 + low, 'open', wave(f.time, 5) > 0 ? 'tongue' : 'smile', f.blink, s); return (e) => { if (wave(f.time, 13) > 0) e.dots([[6, 42], [5, 45], [47, 36]], FOAM); }; },
+  reach(g, f) { const s = Math.round(wave(f.time, 11) * 2); upright(g, f.time * 4, { l: [9, 22], r: [43, 22], lift: 1, kick: s }); for (const [x, y, k] of [[9, 7 + s, 1], [43, 7 - s, -1]] as const) { g.line(x, 21, x + k, y, DARK, 4, 3.4); g.oval(x + k, y, 2, 1.8, LIGHT); } scarf(g, 26, 26); head(g, 26, 18, 'up', 'big'); },
+  hold(g, f) { const b = breath(f.time), s = Math.round(wave(f.time, 4)); upright(g, f.time * 3, { l: [19, 36], r: [33, 36] }); scarf(g, 26, 26 + b); head(g, 26 + s, 16 + b, 'happy', 'big', false, s); return (e) => { const n = Math.floor(f.time * 4) % 2; for (const [x, y] of [[6, 12], [46, 10]] as const) { const r = n ? 2 : 1; e.line(x - r, y, x + r, y, GOLD); e.line(x, y - r, x, y + r, GOLD); } }; },
+  snow(g, f) {
+    const t = Math.min(f.time, SNOW.end), move = aside(t), s = wave(f.time, 7), busy = t > 0.8 && t < SNOW.admire, melting = t >= SNOW.melt + 0.4 && t < SNOW.away, glad = t >= SNOW.admire && !melting && t < SNOW.away, laugh = melting && t > SNOW.melt + 2, hop = glad ? Math.abs(Math.round(wave(f.time, 7) * 3)) : 0;
+    const [x, y] = snowman(new Grid(), t), paw: Point = [Math.min(46, x + move + 0.5), y + (t < SNOW.body ? s : 0)]; if (move > 4) g.look = 1; const shake = laugh ? Math.round(wave(f.time, 22)) : 0;
+    upright(g, f.time * (glad ? 3 : 1), busy ? { l: [Math.min(38, paw[0] - 5), Math.min(40, paw[1] + 3)], r: paw } : glad ? { l: [13, 27], r: [39, 27], lift: hop } : melting ? (laugh ? { l: [22 + shake, 38], r: [30 + shake, 38] } : { l: [15, 28], r: [37, 28] }) : {});
+    scarf(g, 26, 26 - hop); head(g, 26 + shake, 16 - hop + (busy && t < SNOW.body ? 1 : 0), glad || laugh ? 'happy' : melting ? 'wide' : busy ? (t < SNOW.body ? 'down' : 'side') : 'open', glad || laugh ? 'big' : melting ? 'open' : busy && t < SNOW.body ? 'tongue' : 'smile', f.blink); g.shift(move); snowman(g, t);
+    return (e) => { const n = Math.round(9 * Math.min(part(t, 0, 1.5), 1 - part(t, SNOW.melt, SNOW.end - 0.5))); for (let i = 0; i < n; i++) { const q = (f.time * (0.16 + (i % 3) * 0.05) + i * 0.37) % 1, fx = Math.round((i * 19 + 5) % SIZE + Math.sin(f.time * 1.3 + i) * 2), fy = Math.round(q * 46); if (!e.get(fx, fy)) e.set(fx, fy, i % 2 ? SNOWY : WHITE); } };
+  },
+  // One of the toys of its look. Each kind of toy has its own way to be used.
+  play(g, f) {
+    const toy: Toy = TOYS[f.thing ?? ''] ?? TOYS['spring.strawberry']!, t = Math.min(f.time, PLAY), k = pop(t), s = wave(f.time, 6), on = k > 0.5, last = (e: Grid) => { if (on) toy.puff?.(e, f.time); }, put = (x: number, y: number) => { if (k <= 0.05) return; const d = new Grid(); d.flip = g.flip; toy.draw(d, x, y, f.time); d.outline(); g.stamp(d, x, y, k); };
+    if (toy.how === 'beside') {
+      const move = Math.round(10 * (part(t, 0, 0.7) - part(t, PLAY - 0.8, PLAY))), pat = t > 1 && t < 4, hop = t >= 4 && t < 8.5 ? Math.abs(Math.round(s * 3)) : 0, glad = hop > 0 || (t >= 4 && t < 8.5); if (move > 4) g.look = 1;
+      upright(g, f.time * (glad ? 3 : 1), pat ? { r: [44, 36 + s * 2] } : glad ? { l: [13, 27], r: [39, 27], lift: hop } : t >= 8.5 && t < PLAY - 1 ? { r: [44, 34] } : {}); scarf(g, 26, 26 - hop); head(g, 26, 16 - hop, pat ? 'side' : glad || t < PLAY - 1 && t > 8.5 ? 'happy' : 'open', glad ? 'big' : 'smile', f.blink); g.shift(move); put(42, 50); return;
+    }
+    if (toy.how === 'over') { g.wear = { ...g.wear }; if (on) delete g.wear.hat; const b = breath(f.time); upright(g, f.time, on ? { r: [40, 31] } : {}); scarf(g, 26, 28 + b); head(g, 26, 19 + b, wave(f.time, 0.9) > 0 ? 'up' : 'happy', 'smile', f.blink); put(40, 30); if (on) g.oval(40, 31, 1.8, 1.6, LIGHT); return; }
+    if (toy.how === 'sip' || toy.how === 'eat') {
+      const eat = toy.how === 'eat', near = wave(f.time, eat ? 2.2 : 1.4) > -0.2, y = near ? 28 : 34, chew = wave(f.time, 9) > 0; upright(g, f.time * 0.5, on ? { l: [20, y + 1], r: [32, y + 1] } : {}); scarf(g, 26, 27); head(g, 26, near && !eat ? 15 : 16, near ? 'happy' : eat ? 'closed' : 'open', eat ? (near ? 'open' : chew ? 'small' : 'smile') : 'small', f.blink); put(26, y); if (on) for (const x of [20, 32]) g.oval(x, y + 1, 1.6, 1.4, LIGHT);
+      return (e) => { if (on && eat && !near && chew) e.dots([[17, 26], [35, 25], [33, 29]], toy.crumb ?? GOLD); if (on && !eat && !near) for (const i of [0, 1]) { const q = (f.time * 0.6 + i / 2) % 1; if (toy.steam) e.line(24 + i * 4 + Math.sin(q * 6), y - 7 - q * 5, 24 + i * 4 + Math.sin(q * 6), y - 8 - q * 5, FOAM); } };
+    }
+    if (toy.how === 'show') { const look = wave(f.time, 1.2) > 0; upright(g, f.time * 0.6, on ? { l: [18, 39], r: [34, 39] } : {}); scarf(g, 26, 26); head(g, 26, look ? 17 : 16, look ? 'down' : 'happy', look ? 'small' : 'smile', f.blink); put(26, 38); if (on) for (const x of [18, 34]) g.oval(x, 40, 1.7, 1.5, LIGHT); return last; }
+    if (toy.how === 'toss') { const q = (f.time * 0.8) % 1, up = Math.sin(q * Math.PI); upright(g, f.time * 2, { l: [18, 31 - (q < 0.15 ? 4 : 0)], r: [34, 31 - (q < 0.15 ? 4 : 0)] }); scarf(g, 26, 28); head(g, 26, 19, up > 0.3 ? 'up' : 'happy', up > 0.3 ? 'tongue' : 'big'); put(42, 32 - up * 22); return; }
+    if (toy.how === 'blow') { const blow = wave(f.time, 1.8) > -0.3; upright(g, f.time * 0.7, on ? { r: [37, 26] } : {}); scarf(g, 26, 26); g.look = 0; head(g, 26, 16, blow ? 'closed' : 'happy', blow ? 'small' : 'smile', false, 1); put(38, 24); if (on) g.oval(37, 27, 1.7, 1.5, LIGHT); return last; }
+    const up = Math.round(s * 1.4); upright(g, f.time * 2, on ? { r: [40, 24 + up] } : {}); scarf(g, 26, 26); head(g, 25, 16, wave(f.time, 1) > 0 ? 'side' : 'happy', 'big', f.blink, 1); put(40, 24 + up); if (on) g.oval(40, 24 + up, 1.9, 1.7, LIGHT); return last;
+  },
   // It writes for itself, so you see the back of the paper, and the pencil moving above it.
   note(g, f) { const s = Math.round(wave(f.time, 9)); upright(g, f.time * 0.6, { l: [19, 40], r: [33, 36] }); g.line(31 + s, 36, 35 + s, 29, GOLD, 1.8); g.set(35 + s, 28, PINK); g.oval(33 + s, 34, 1.9, 1.7, LIGHT); for (let y = 36; y < 46; y++) g.line(20, y, 32, y, y > 43 ? FOAM : WHITE); g.oval(19, 41, 1.8, 1.6, LIGHT); scarf(g, 26, 26); head(g, 26, 17, 'down', 'smile', f.blink); return (e) => whiskers(e, 26, 17); },
 };
@@ -212,7 +257,12 @@ function round(g: Grid, f: Frame): void { const k = Math.min(1, Math.max(0, 0.75
 /** Busy with the wall itself, it looks at the wall. Curious, it looks out over the screen. Everything else is meant for you, so it turns its head halfway. */
 const AT_WALL: Partial<Record<PetMood, number>> = { idle: -2, climb: -2, slide: -2, sad: -2, curious: 2 };
 export function drawOtter(mood: PetMood, frame: Frame, side: Side = 'floor'): Uint8Array {
-  const g = new Grid(), m = fits(mood, side), wall = side === 'left' || side === 'right'; g.flip = frame.flip ?? false; g.grip = wall ? 'wall' : side; if (wall) g.look = AT_WALL[m] ?? -1;
+  const g = new Grid(), m = fits(mood, side), wall = side === 'left' || side === 'right'; g.flip = frame.flip ?? false; g.time = frame.time; for (const id of frame.wear ?? []) { const k = thing(id)?.kind; if (k === 'hat' || k === 'neck' || k === 'face') g.wear[k] = id; } g.grip = wall ? 'wall' : side; if (wall) g.look = AT_WALL[m] ?? -1;
+  if (frame.heap && side === 'floor') { const h = frame.heap; g.oval(40, 50.4 - h * 3, 8 + (1 - h) * 3, h * 3, FOAM); g.oval(39, 50 - h * 3, 6, h * 2.4, WHITE); }
   const extras = (wall && m === 'peek' ? round : (side !== 'floor' && onEdge[m]) || poses[m])(g, frame); g.outline(); extras?.(g); return g.px;
 }
 export const moods = Object.keys(poses) as PetMood[];
+/** While it goes somewhere, the weather stays behind. */
+const GOING = new Set<PetMood>(['walk', 'run', 'crawl', 'climb', 'jump', 'slide', 'swing', 'drag', 'fall', 'roll', 'peek', 'snow', 'reach']);
+/** What is in the air around it. Kept apart from the otter, so a snowflake never catches a click. */
+export function withAir(px: Uint8Array, mood: PetMood, frame: Frame): Uint8Array { const id = frame.wear?.find((x) => thing(x)?.kind === 'air'); if (!id || GOING.has(mood)) return px; const g = new Grid(); g.px = px.slice(); drawAir(g, id, frame.time); return g.px; }

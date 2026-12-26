@@ -10,6 +10,8 @@ import { content, keySentences, stem, topicsOf } from './digest.ts';
 const DAY = 86_400_000, midnight = (at: number) => new Date(at).setHours(0, 0, 0, 0), back = (at: number, days: number) => { const d = new Date(at); d.setDate(d.getDate() - days); return d.getTime(); };
 /** Words said in a very dark moment are never quoted back. */
 const TENDER = /\b(?:suicid\w*|kill(?:ing)? myself|want to die|self[- ]harm|hurt(?:ing)? myself|password|otp|pin code)\b/i;
+/** Questions and orders for the otter are not something the person told about. */
+const ASKED = /^(?:(?:hey|hi|ok|okay|please|so|and|actually|can you|could you)[ ,]+)*(?:what|who|where|when|why|how|which|do|does|did|is|are|can|could|will|would|should|add|delete|remove|cancel|set|stop|start|change|move|mark|find|show|open|play|tell me|give me|ask me|quiz me|teach me|remind|undo|bring|repeat|correct|translate|speak|wear|thanks?|yes|no|bye)\b/i;
 export interface Digest { start: number; until: number; said: number; topics: string[]; lines: string[] }
 export interface Asked { topic: string; from: number; until: number; when: string }
 
@@ -28,7 +30,7 @@ export class ArchiveService {
   /** What the person told the otter, without requests such as reminders, which are kept in their own place. */
   told(from: number, until: number): string[] {
     const rows = this.db.prepare('SELECT role, text, card FROM messages WHERE at>=? AND at<? ORDER BY id').all(from, until) as Row[];
-    return rows.filter((m, i) => m.role === 'user' && !/"type":"(?:reminder|todo|note)"/.test(rows[i + 1]?.card ?? '') && !TENDER.test(m.text) && !recallRequest(m.text, until)).map((m) => m.text);
+    return rows.filter((m, i) => m.role === 'user' && !/"type":"(?:reminder|todo|note)"/.test(rows[i + 1]?.card ?? '') && !/^(?:Well done! I ticked|Which one did you finish|Changed:|Removed “)/.test(rows[i + 1]?.text ?? '') && !TENDER.test(m.text) && !ASKED.test(m.text.trim()) && !recallRequest(m.text, until)).map((m) => m.text);
   }
   digests(from: number, until: number): Digest[] { return (this.db.prepare('SELECT * FROM digests WHERE until>? AND start<? ORDER BY start').all(from, until) as Row[]).map((r) => ({ start: r.start, until: r.until, said: r.said, topics: parsed<string[]>(r.topics, []), lines: parsed<string[]>(r.lines, []) })); }
 

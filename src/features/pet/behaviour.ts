@@ -9,23 +9,25 @@
  * Priority: being held, falling, a reminder, a tap, conversation, a reaction, then free time.
  */
 import { GRAVITY } from '../../shared/body.ts';
+import { BallGame, type Seen } from './game.ts';
 import type { Feeling, PetMood, Settings, Side, VoiceState } from '../../shared/types.ts';
 
 export interface Ledge { left: number; right: number; y: number }
 /** Where the otter's feet may be, in screen points. `ledge` is the top of Quibbit's own window, which it can sit on. */
 export interface Area { left: number; right: number; floor: number; top: number; ledge?: Ledge | null; /** Where its ball lies on this screen, and how far in front of itself it plays with it. */ ball?: { x: number; reach: number } | null }
-export interface Situation { held: { x: number; y: number } | null; alert: boolean; voice: VoiceState; busy: boolean; quiet: boolean; still: boolean; away: boolean; night: boolean; /** The person is working hard, so it keeps them quiet company. */ focused: boolean; /** Running on battery: fewer big movements. */ battery: boolean; pointer: number | null; activity: Settings['activity']; /** Which edges it may use. */ roam?: Settings['roam'] }
+export interface Situation { held: { x: number; y: number } | null; alert: boolean; voice: VoiceState; busy: boolean; quiet: boolean; still: boolean; away: boolean; night: boolean; /** The person is working hard, so it keeps them quiet company. */ focused: boolean; /** Running on battery: fewer big movements. */ battery: boolean; pointer: number | null; activity: Settings['activity']; /** Which edges it may use. */ roam?: Settings['roam']; /** The toys of the look it wears now, by id. */ toys?: string[]; /** Its ball, when the two can play. */ ball?: Seen | null }
 export interface Needs { energy: number; boredom: number; loneliness: number; curiosity: number; annoyance: number }
 
-interface Step { mood: PetMood; left: number; target?: number; /** The edge this happens on. The floor when left out. */ side?: Side; /** Lets go of a wall or the top. */ leap?: boolean; /** Going to the ball, wherever that rolls meanwhile. */ fetch?: boolean }
+interface Step { mood: PetMood; left: number; target?: number; /** The edge this happens on. The floor when left out. */ side?: Side; /** Lets go of a wall or the top. */ leap?: boolean; /** Going to the ball, wherever that rolls meanwhile. */ fetch?: boolean; /** The toy, for `play`. */ thing?: string }
 interface Air { vx: number; vy: number; mood: PetMood; land: PetMood | null; /** It fell from high up. */ hard?: boolean; /** Getting down from the window, so it must not land on it again. */ off?: boolean }
 const SPEED: Partial<Record<PetMood, number>> = { walk: 42, run: 190, crawl: 20, slide: 230, climb: 56 };
 /** How quickly it gets going and stops, in points per second per second. Sliding has nothing but friction to stop it. */
 const EFFORT: Partial<Record<PetMood, number>> = { walk: 170, run: 620, crawl: 90, slide: 115, climb: 260 };
 /** A landing gives back this much of the speed. A jump down is slowed by its spread paws. A slow hand puts it on an edge this close. */
 const BOUNCE = 0.28, GLIDE = 900, HURRY = 2.6, GENTLE = 260, NEAR = 26;
-const LASTS: Partial<Record<PetMood, [number, number]>> = { idle: [8, 20], sit: [14, 40], sleep: [90, 240], yawn: [2, 3], groom: [6, 12], roll: [1.4, 2.6], juggle: [6, 11], eat: [6, 10], dance: [5, 9], swim: [12, 24], swing: [8, 14], curious: [3.5, 7], work: [25, 70], drink: [5, 8], stretch: [4, 6], wave: [2, 3], happy: [1.6, 2.6], love: [2, 3], grumpy: [4, 7], ball: [7, 13], sing: [6, 10], read: [18, 40], cool: [5, 9], bored: [6, 12], peek: [5, 9], hang: [6, 14], sad: [4, 7] };
-const LIVELY: PetMood[] = ['run', 'jump', 'slide', 'swing', 'climb', 'roll', 'dance', 'juggle', 'ball'], TRICKS: PetMood[] = ['run', 'crawl', 'climb', 'jump', 'slide', 'swing', 'walk', 'ball'];
+const LASTS: Partial<Record<PetMood, [number, number]>> = { idle: [8, 20], sit: [14, 40], sleep: [90, 240], yawn: [2, 3], groom: [6, 12], roll: [1.4, 2.6], juggle: [6, 11], eat: [6, 10], dance: [5, 9], swim: [12, 24], swing: [8, 14], curious: [3.5, 7], work: [25, 70], drink: [5, 8], stretch: [4, 6], wave: [2, 3], happy: [1.6, 2.6], love: [2, 3], grumpy: [4, 7], ball: [7, 13], sing: [6, 10], read: [18, 40], cool: [5, 9], bored: [6, 12], peek: [5, 9], hang: [6, 14], sad: [4, 7], /** One story from start to end, see SNOW in otter.ts. */ snow: [22, 22], /** PLAY in otter.ts. */ play: [13, 13] };
+const SNOWMAN = 'winter.snowman';
+const LIVELY: PetMood[] = ['run', 'jump', 'slide', 'swing', 'climb', 'roll', 'dance', 'juggle', 'ball', 'snow', 'play', 'hold', 'reach'], TRICKS: PetMood[] = ['run', 'crawl', 'climb', 'jump', 'slide', 'swing', 'walk', 'ball', 'snow', 'play'];
 /** After these it settles for a moment first, so one mood never snaps into another. */
 const BIG = new Set<PetMood>([...LIVELY, 'happy', 'love', 'giggle', 'wave', 'grumpy', 'dizzy', 'celebrate', 'encourage', 'eat', 'swim', 'excited', 'surprised', 'proud', 'hug', 'cool', 'sing']);
 const flat = (s: Side) => s === 'floor' || s === 'top';
@@ -33,7 +35,8 @@ const between = (v: number, low = 0, high = 1) => Math.max(low, Math.min(high, v
 
 export class Behaviour {
   x = 0; y = 0; facing: 1 | -1 = 1; mood: PetMood = 'idle'; side: Side = 'floor'; readonly needs: Needs = { energy: 0.85, boredom: 0.35, loneliness: 0.2, curiosity: 0.6, annoyance: 0 };
-  private air: Air | null = null; private reaction: { mood: PetMood; left: number; strong: boolean } | null = null; private steps: Step[] = [{ mood: 'idle', left: 2 }]; private recent: string[] = []; /** Its speed along the edge, and how long it has been holding on. */ private pace = 0; private aloft = 0; private ledge = false; private taps = 0; private calm = 0; /** Doing something on request, which conversation must not interrupt. */ private asked = false; private random: () => number;
+  private air: Air | null = null; private reaction: { mood: PetMood; left: number; strong: boolean } | null = null; private steps: Step[] = [{ mood: 'idle', left: 2 }]; private recent: string[] = []; /** The toy it has now, and the ones it had last. */ private toy: string | null = null; private had: string[] = []; /** Its speed along the edge, and how long it has been holding on. */ private pace = 0; private aloft = 0; private ledge = false; private taps = 0; private calm = 0; /** Doing something on request, which conversation must not interrupt. */ private asked = false; private random: () => number;
+  readonly game = new BallGame(); /** Told when it caught the ball. */ onCatch: (() => void) | null = null;
   private felt: Feeling = 'calm'; private turning: { to: Feeling; for: number } | null = null; private easing: { to: PetMood; via: PetMood; left: number } | null = null;
   constructor(random: () => number = Math.random) { this.random = random; this.felt = this.leaning(); }
 
@@ -69,11 +72,9 @@ export class Behaviour {
   /** Stroking it gently, without clicking. */
   stroke(): void { this.company(0.2); this.needs.annoyance = between(this.needs.annoyance - 0.3); this.react(this.mood === 'sleep' ? 'sleep' : 'love', 2.4, true); }
   /** Asked to do something, by voice or text. Tired otters still try. */
-  perform(mood: PetMood, area: Area): void { this.company(); this.reaction = null; if (TRICKS.includes(mood)) { this.steps = this.trick(mood, area); this.asked = true; } else { this.steps = []; this.react(mood, mood === 'sleep' ? 20 : 4, true); } }
+  perform(mood: PetMood, area: Area, thing?: string): void { if (thing === SNOWMAN) mood = 'snow'; if (mood === 'play') { if (!thing) return; this.toy = thing; } this.company(); this.reaction = null; if (TRICKS.includes(mood)) { this.steps = this.trick(mood, area); this.asked = true; } else { this.steps = []; this.react(mood, mood === 'sleep' ? 20 : 4, true); } }
   /** Someone clicked the ball to talk, so it comes over to listen there. */
   come(area: Area): void { if (area.ball && Math.abs(area.ball.x - this.x) > area.ball.reach * 1.5) { this.reaction = null; this.steps = [...this.letGo(), { mood: 'run', left: 12, fetch: true }]; this.asked = true; } }
-  /** Someone threw the ball. A rested otter on the floor usually runs after it. */
-  chase(): boolean { if (this.side !== 'floor' || this.air || this.asked || this.mood === 'sleep' || this.random() > 0.2 + this.needs.energy) return false; this.company(); this.steps = [{ mood: 'ball', left: 5 + this.random() * 5 }]; return true; }
   /** Where it stands to have the ball right in front of it, on the side it comes from when there is room. */
   private beside(area: Area): number { const { x, reach } = area.ball!, way = Math.sign(x - this.x) || this.facing, t = x - way * reach; return t < area.left || t > area.right ? x + way * reach : t; }
   /** Let go of in mid-air, with the speed of the hand. Put down gently against an edge, it holds on there. */
@@ -86,12 +87,29 @@ export class Behaviour {
 
   /** Moves time forward. Returns true while the window has to move smoothly. */
   tick(seconds: number, area: Area, now: Situation): boolean {
+    this.played = false; const moving = this.advance(seconds, area, now); if (!this.played) this.game.drop(); return moving;
+  }
+  private played = false; private nudged = 0;
+  /** Asleep, it notices a ball that is held close to it for a moment, and wakes up to play. */
+  private stir(s: number, b: Seen): boolean {
+    if (Math.hypot(b.x - this.x, b.y - this.y) > b.size * 3.5) { this.nudged = 0; return false; } if ((this.nudged += s) < 0.6) return false;
+    this.nudged = 0; this.steps = []; this.company(); this.needs.energy = Math.max(this.needs.energy, 0.45); this.react('yawn', 1.1); return this.rest('yawn');
+  }
+  /** Playing ball together. Returns null when there is no ball game now. */
+  private together(s: number, area: Area, now: Situation): boolean | null {
+    const b = now.ball, g = this.game; if (!b || now.focused || this.mood === 'sleep' || (now.still && !b.held && !g.holding)) return null; const n = this.needs, l = this.ledge && area.ledge ? area.ledge : area;
+    if (this.side !== 'floor') { if (!b.held || Math.hypot(b.x - this.x, b.y - this.y) > b.size * 4 || n.energy < 0.3) return null; this.steps = this.letGo(); return this.act(s, area, now); }
+    const m = g.play(s, b, { x: this.x, y: this.y, energy: n.energy, left: l.left, right: l.right, pointer: now.pointer, calm: now.activity === 'calm', random: this.random }); this.played = true; if (!m) return null;
+    this.steps = []; this.pace = 0; this.easing = null; this.x = m.x; this.mood = m.mood; if (m.facing) this.facing = m.facing; n.boredom = between(n.boredom - s * 0.03); n.loneliness = between(n.loneliness - s * 0.02); n.energy = between(n.energy - s * (m.moving ? 0.004 : 0.001));
+    if (m.caught) this.onCatch?.(); if (m.leap) { this.air = { vx: between((b.x - this.x) * 2, -160, 160), vy: -m.leap, mood: 'reach', land: null }; return true; } return m.moving;
+  }
+  private advance(seconds: number, area: Area, now: Situation): boolean {
     this.live(seconds, now);
     if (now.held) { if (Math.abs(now.held.x - this.x) > 2) this.facing = now.held.x > this.x ? 1 : -1; this.x = now.held.x; this.y = now.held.y; this.air = null; this.ledge = false; this.side = 'floor'; this.pace = 0; this.steps = []; this.asked = false; this.reaction = null; this.mood = 'drag'; return true; }
     this.x = between(this.x, area.left, area.right);
     if (!this.steps.length && !this.air) this.asked = false;
     const attention = now.alert || !this.asked && (now.still || now.quiet || now.voice !== 'off' || now.busy), ground = this.ground(area);
-    if (this.air) { this.aloft = 0; return this.fly(seconds, area, now); }
+    if (this.air) { this.aloft = 0; this.played = this.air.mood === 'reach'; return this.fly(seconds, area, now); }
     if (this.side === 'floor' && (this.y > area.floor || (this.ledge && this.y !== ground))) { this.y = this.ledge ? ground : area.floor; }
     if (this.side === 'floor') {
       if (this.y < ground - 0.5) { this.drop('fall'); return true; }
@@ -105,10 +123,14 @@ export class Behaviour {
 
     if (this.reaction && (this.reaction.left -= seconds) <= 0) this.reaction = null;
     const talk: PetMood | null = now.voice === 'speaking' ? 'talk' : now.voice === 'thinking' || now.busy ? 'think' : now.voice === 'listening' ? 'listen' : null;
-    if (now.alert) return this.rest('alert'); if (this.reaction?.strong) return this.rest(this.reaction.mood);
+    if (now.alert) return this.rest('alert');
+    // Before everything it was told to do: "go to sleep" is a strong wish, but a ball held out to it is a newer one.
+    if (this.mood === 'sleep' && now.ball?.held && !now.quiet && !now.focused) { if (this.stir(seconds, now.ball)) return true; } else this.nudged = 0;
+    if (this.reaction?.strong) return this.rest(this.reaction.mood);
     if (this.asked) return this.act(seconds, area, now);
     if (talk) return this.rest(talk); if (this.reaction) return this.rest(this.reaction.mood);
     if (now.away) return this.ease('sleep', seconds); if (now.quiet) return this.ease(this.needs.energy < 0.3 ? 'sleep' : 'sit', seconds);
+    const game = this.together(seconds, area, now); if (game !== null) return game;
     if (now.still) { this.steps = []; if (this.side === 'top') return this.ease('hang', seconds); return this.ease(now.pointer === null ? 'sit' : 'idle', seconds); }
     if (!this.steps.length) { if (!flat(this.side) && this.y >= area.floor) this.side = 'floor'; this.choose(area, now); }
     return this.act(seconds, area, now);
@@ -173,11 +195,13 @@ export class Behaviour {
       if (level) { if (way) this.facing = way as 1 | -1; this.x = to; } else { this.facing = this.side === 'left' ? 1 : -1; this.y = to; }
       if (done || step.left <= 0) { this.steps.shift(); const next = this.steps[0]; if (next?.target === undefined || next.side !== step.side) this.pace = 0; if (step.fetch && area.ball) this.facing = area.ball.x > this.x ? 1 : -1; } return true;
     }
-    this.pace = 0; this.mood = step.mood; if (now.pointer !== null && flat(this.side) && ['idle', 'sit', 'curious', 'wave'].includes(step.mood) && Math.abs(now.pointer - this.x) > 30) this.facing = now.pointer > this.x ? 1 : -1;
+    if (step.thing) this.toy = step.thing; this.pace = 0; this.mood = step.mood; if (now.pointer !== null && flat(this.side) && ['idle', 'sit', 'curious', 'wave'].includes(step.mood) && Math.abs(now.pointer - this.x) > 30) this.facing = now.pointer > this.x ? 1 : -1;
     if (step.left <= 0) this.steps.shift(); return false;
   }
   /** How fast it runs or slides along the floor, which pushes a ball in its way. Walking, it simply goes past. */
   get stride(): number { return this.side === 'floor' && !this.air && !this.ledge && !this.steps[0]?.fetch && (this.mood === 'run' || this.mood === 'slide') ? this.pace : 0; }
+  /** What it plays with right now. */
+  get thing(): string | null { return this.mood === 'play' ? this.toy : null; }
   get flying(): boolean { return this.air !== null; }
 
   /** Scores everything it could do right now, then picks by weighted chance, avoiding what it just did. */
@@ -187,11 +211,16 @@ export class Behaviour {
     const score: [PetMood, number][] = [
       ['work', now.focused && !sleepy ? 1.8 : 0], ['drink', 0.05], ['stretch', 0.06 + tired * 0.1], ['idle', 0.3], ['sit', 0.25 + tired * 0.8], ['sleep', sleepy ? 1.6 : 0], ['yawn', tired * 0.35], ['groom', 0.3 * (1 - b)], ['eat', 0.14 + tired * 0.15], ['swim', 0.12 + b * 0.15], ['walk', 0.35 + c * 0.6], ['crawl', 0.14 + c * 0.2 + tired * 0.15],
       ['curious', c * 0.4 + (now.pointer !== null ? 0.4 : 0)], ['wave', l * 0.3], ['love', now.pointer !== null && l > 0.5 ? 0.5 : 0], ['grumpy', a > 0.5 ? 1 : 0],
-      ['run', play * 1.1 * life], ['jump', (play * 0.9 + (area.ledge ? c * 0.7 : 0)) * life], ['slide', play * 0.8 * life], ['roll', play * 0.7 * life], ['juggle', play * 0.7 * life], ['dance', play * 0.6 * life], ['ball', area.ball ? play * 0.9 * life : 0], ['sing', play * 0.35 * life], ['cool', play * 0.3 * life], ['read', 0.16 * (1 - b)], ['bored', b > 0.6 ? tired * 0.7 : 0], ['sad', l > 0.85 && !now.focused ? 0.25 : 0],
+      ['run', play * 1.1 * life], ['jump', (play * 0.9 + (area.ledge ? c * 0.7 : 0)) * life], ['slide', play * 0.8 * life], ['roll', play * 0.7 * life], ['juggle', play * 0.7 * life], ['dance', play * 0.6 * life], ['ball', area.ball ? play * 0.9 * life : 0], ['hold', now.ball && now.pointer !== null && now.activity !== 'calm' ? (play * 0.7 + l * 0.5) * life : 0], ['sing', play * 0.35 * life], ['cool', play * 0.3 * life], ['read', 0.16 * (1 - b)], ['bored', b > 0.6 ? tired * 0.7 : 0], ['sad', l > 0.85 && !now.focused ? 0.25 : 0],
+      ['snow', now.toys?.includes(SNOWMAN) ? (0.04 + play * 0.4) * life : 0], ['play', now.toys?.some((t) => t !== SNOWMAN) ? (0.12 + play * 1.1) * life : 0],
       ['climb', now.roam === 'floor' ? 0 : (0.12 + c * 0.9) * e * life * (now.battery ? 0.3 : 1)],
     ];
     const mood = this.pick(score), from = this.mood, r = this.random, settle: Step[] = [];
     if (from === 'sleep' && mood !== 'sleep') settle.push({ mood: 'yawn', left: 2.2 }, { mood: 'stretch', left: 2.5 }); else if (BIG.has(from)) settle.push({ mood: 'idle', left: 4 + r() * 6 });
+    // It takes another toy than the last few times, as long as it has more of them.
+    // It gets its ball and throws it to you. If you throw it back, that is a game.
+    if (mood === 'hold') { this.game.want(); this.steps = [{ mood: 'curious', left: 0.4 }]; return; }
+    if (mood === 'play') { const all = now.toys!.filter((t) => t !== SNOWMAN), fresh = all.filter((t) => !this.had.includes(t)), from = fresh.length ? fresh : all; this.toy = from[Math.floor(r() * from.length)]!; this.had = [this.toy, ...this.had].slice(0, 4); }
     if (mood === 'sleep' && from !== 'sleep') settle.push({ mood: 'yawn', left: 2.4 }, { mood: 'sit', left: 2 + r() * 2 });
     this.steps = [...settle, ...this.moves(mood, area)];
   }
@@ -238,6 +267,7 @@ export class Behaviour {
     if (mood === 'slide') { const t = away(260, 480), start = this.x + (t - this.x) * 0.4; return [go('run', start), go('slide', t)]; }
     if (mood === 'jump') { const g = area.ledge; if (g && !this.ledge && this.y - g.y < 1200 && r() < 0.6) { const t = g.left + 30 + r() * Math.max(0, g.right - g.left - 60); return [go('run', between(t + (r() < 0.5 ? -90 : 90), area.left, area.right)), { mood: 'jump', left: 1, target: t }]; } return [{ mood: 'jump', left: 1 }]; }
     if (mood === 'climb' && !this.ledge) { const right = this.x - area.left > area.right - this.x, edge = right ? area.right : area.left; return [go(Math.abs(edge - this.x) > 300 ? 'run' : 'walk', edge), { mood: 'climb', side: right ? 'right' : 'left', target: area.floor - (area.floor - area.top) * (0.25 + r() * 0.75), left: 300 }]; }
+    if (mood === 'play') return [{ mood, left: LASTS.play![0], ...(this.toy ? { thing: this.toy } : {}) }];
     const [low, high] = LASTS[mood] ?? [3, 6]; return [{ mood: mood === 'climb' ? 'idle' : mood, left: low + r() * (high - low) }];
   }
   private flee(): Step { return { mood: 'run', left: 4, target: this.x + (this.random() < 0.5 ? -1 : 1) * 700 }; }

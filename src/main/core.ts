@@ -44,7 +44,7 @@ export class Core {
     this.downloads = new Downloader(join(this.folder, 'models'), (p) => { emit('engine.download', p); if (p.state === 'done') this.update({ localModel: p.id, mode: 'local', localEngine: 'builtin' }); });
     this.notes = new NoteService(this.db); this.memory = new MemoryService(this.db); this.history = new HistoryService(this.db); this.care = new CareService(this.history); this.archive = new ArchiveService(this.db); this.habits = new HabitService(this.db); this.reports = new ReportService(this.db); this.focus = new FocusService((s) => this.focusOver(s.kind, s.minutes, s.on)); this.documents = new DocumentService(this.db); this.coach = new CoachService(this.db, this.router, this.documents);
     this.voice = new VoiceService({ models: speechModels(), settings, emit: (name, data) => { emit(name, data); if (name === 'voice.state') this.pet.config(); if (name === 'voice.level') this.pet.loud = data as number; if (name === 'voice.problem') this.pet.say(data as string); }, heard: (text, timing, target) => void this.onHeard(text, timing, target), interrupted: () => this.chat.stop(), unclear: (times) => this.unclear(times) });
-    this.pet = new Pet(windows, settings, () => this.voice.state);
+    this.pet = new Pet(windows, settings, () => this.voice.state); this.pet.behaviour.onCatch = () => this.chirp('happy');
     this.reminders = new ReminderService(this.db, (due, missed) => {
       emit('data.changed', 'reminders'); const began = Date.now();
       // Let a sentence finish, but never hold a reminder back for more than 30 seconds.
@@ -60,7 +60,7 @@ export class Core {
       focus: (r) => this.focusSaid(r), adjust: (change) => { this.update(change); },
       partial: (text) => { emit('chat.partial', { text }); this.pet.say(text); }, idle: () => { this.pet.busy = false; emit('chat.idle', null); this.voice.idle(); }, changed: (kind) => emit('data.changed', kind), speak: (text, last) => this.voice.say(text, last),
       practice: (topic, interview) => void this.startPractice(topic, interview),
-      perform: (mood) => this.pet.perform(mood), face: (mood) => this.pet.react(mood, 3), feeling: () => this.pet.behaviour.feeling, rename: (petName) => { this.update({ petName }); },
+      perform: (mood, thing) => this.pet.perform(mood, thing), face: (mood) => this.pet.react(mood, 3), feeling: () => this.pet.behaviour.feeling, rename: (petName) => { this.update({ petName }); },
       care: (r) => this.careSaid(r), breathe: (minutes) => this.breathe(minutes), mistake: (turn) => this.coach.ownMistake(turn), failed: (e) => log('error', 'answer-failed', { name: (e as Error)?.name, code: (e as { code?: string })?.code ?? '' }) } });
     this.pet.busy = false; this.housekeeping = setInterval(() => this.tidy(), 6 * 3_600_000);
     this.emit = emit;
@@ -195,6 +195,10 @@ export class Core {
 
   private readSettings(): Settings {
     const saved: Record<string, unknown> = {}; for (const r of this.db.prepare('SELECT * FROM settings').all() as Row[]) try { saved[r.key] = JSON.parse(r.value); } catch { /* Falls back to the default below. */ }
+    // Files from before the six looks also date from before its own voice. Voice 7 was the standard then, so it becomes the new standard once.
+    if (saved.look === undefined && saved.voice === 7) saved.voice = defaultSettings.voice;
+    // Before there were six looks, there was only a winter hat.
+    if (saved.look === undefined && (saved.winter === 'on' || saved.winter === 'season')) saved.look = saved.winter === 'on' ? 'winter' : 'season';
     // One bad value must not reset all the others.
     const out: Record<string, unknown> = { ...defaultSettings }; for (const key of Object.keys(defaultSettings) as (keyof Settings)[]) { const r = settingsSchema.shape[key].safeParse(saved[key]); if (r.success) out[key] = r.data; } return out as unknown as Settings;
   }

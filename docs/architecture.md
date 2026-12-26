@@ -21,7 +21,9 @@ The main process owns all data and decisions. Heavy work runs in helper processe
 
 ## How a message is handled
 
-`conversation/service.ts` tries these in order and stops at the first match: distress, safety check, an answer to an open question or guided talk, quiz answer, memory requests, focus, wishes (`wishes.ts`), care, a missing detail (`clarify.ts`), requests (`split.ts`, one or many), long text (`long.ts`), guided talks (`growth/flows.ts`), recall (`memory/archive.ts`), reports, new name, trick or feeling (`fun.ts`), practice topic, quick game. Only what is left goes to the AI.
+`conversation/service.ts` tries these in order and stops at the first match: distress, safety check, an answer to an open question or guided talk, quiz answer, memory requests, focus, wishes (`wishes.ts`), care, questions about English (`english.ts`), questions about the otter (`self.ts`), small talk (`small.ts`), a missing detail (`clarify.ts`), requests (`split.ts`, one or many), long text (`long.ts`), guided talks (`growth/flows.ts`), recall (`memory/archive.ts`), reports, new name, trick or feeling (`fun.ts`), practice topic, quick game. Only what is left goes to the AI.
+
+`conversation/lists.ts` answers requests about saved things (show, tick off, move, remove). `conversation/split.ts` turns one sentence with several times or days into several reminders.
 
 Messages that arrive during an answer wait in line, at most 20. "Stop" and distress never wait.
 
@@ -43,7 +45,11 @@ All of it is found by rules in `memory/digest.ts`. No model writes a summary, so
 
 `side` says what it holds on to. Each side has its own choices: the floor in `choose`, walls and the top in `aloftNext`, and tricks you ask for in `trick`. `fits` in `shared/body.ts` is the last check: a feeling that needs two free paws becomes holding on. To add an action for a side, add it there and give it a weight. High up, its words are placed below it. For a real conversation or a reminder it comes down.
 
+`shared/looks.ts` is the list of the six looks and their 25 things each, and decides from the settings, the date and the time zone what it wears now. `renderer/shared/things.ts` holds the drawings, one per thing, under the same id. Both heads call the same hat and scarf functions, so every pose has them. A new thing is one line in each file. `snow` and `play` are stories: their time starts at 0 when the mood begins, unlike the other moods.
+
 ## Movement and the ball
+
+`pet/game.ts` holds the rules of the ball game: when it notices the ball, runs, jumps, catches, gets tired and throws back. `Behaviour.together` decides if there is time to play. A talk, a reminder, focus or quiet always comes first.
 
 The main process moves two windows: the otter (`pet/behaviour.ts`) and its ball (`pet/ball.ts`). Each has its own place, speed and weight, and `main/pet.ts` tells each where the other is. The ball's window may only report being pressed and let go (`BALL_MAY` in `main/handlers.ts`). The otter's window draws what is small and quick: the vine's swing (`renderer/pet/swing.ts`) and the soft landing. Sizes and gravity are in one place, `shared/body.ts`. Windows are drawn at a high rate only while something moves. With "reduce motion" on in the system, the ball and the vine stay still.
 

@@ -1,21 +1,25 @@
 /** Tricks, feelings and quick word games. All rules and hand-written, so they are instant and right with any model. */
+import { named } from '../../shared/looks.ts';
 import type { Feeling, PetMood } from '../../shared/types.ts';
 
 const TRICKS: [RegExp, PetMood, string[]][] = [
+  [/^(?:(?:do )?you (?:want to|wanna) |let'?s |we (?:can|could) )?(?:(?:build|make)(?: me| us)? a snow ?man|(?:play|go out) in the snow)\b/, 'snow', ['Snow! Wait until you see this.', 'A snowman? Yes! I’ll roll the first ball.']],
   [/\b(?:do a )?(?:jump|hop|leap)\b/, 'jump', ['Boing!', 'Up I go!']], [/\b(?:run|sprint|zoomies|race)\b/, 'run', ['Zoooom!', 'Try to keep up!']], [/\b(?:crawl|sneak)\b/, 'crawl', ['Shh… I’m being sneaky.']], [/\bclimb\b/, 'climb', ['Up, up, up!']],
   [/\bswing\b/, 'swing', ['Wheee! Look at me go!']], [/\bslide\b/, 'slide', ['Belly slide!']], [/\b(?:roll(?: over)?|somersault|flip|spin)\b/, 'roll', ['Round and round!']], [/\bdance\b/, 'dance', ['This is my favourite song!']], [/\bjuggle\b/, 'juggle', ['Otters really do juggle stones. Watch!']],
-  [/\b(?:swim|float)\b/, 'swim', ['Ahh, the water is lovely.']], [/\b(?:go to )?(?:sleep|nap|bed)\b/, 'sleep', ['Good night… zzz.']], [/\b(?:eat|have a snack|have a fish|dinner)\b/, 'eat', ['Yum! Fish!']], [/\b(?:wave|say hi|say hello)\b/, 'wave', ['Hello, hello!']], [/\bwalk\b/, 'walk', ['Off for a little stroll.']], [/\b(?:play (?:with )?(?:the |your )?ball|kick (?:the |your )?ball|ball)\b/, 'ball', ['Catch! Oh, it is my microphone too.', 'Goal!']], [/\b(?:sing|song)\b/, 'sing', ['La la laaa!']], [/\b(?:cool|sunglasses)\b/, 'cool', ['Too cool for the pool.']], [/\bread\b/, 'read', ['Shh, this is the good part.']], [/\b(?:hug|cuddle)\b/, 'hug', ['Biggest otter hug!']],
+  [/\b(?:swim|float)\b/, 'swim', ['Ahh, the water is lovely.']], [/\b(?:go to )?(?:sleep|nap|bed)\b/, 'sleep', ['Good night… zzz.']], [/\b(?:eat|have a snack|have a fish|dinner)\b/, 'eat', ['Yum! Fish!']], [/\b(?:wave|say hi|say hello)\b/, 'wave', ['Hello, hello!']], [/\bwalk\b/, 'walk', ['Off for a little stroll.']], [/\b(?:play (?:with )?(?:the |your )?ball|kick (?:the |your )?ball|ball)\b/, 'ball', ['Catch! Oh, it is my microphone too.', 'Goal!']], [/^(?:let's )?(?:play )?catch(?: with me| the ball)?$|\bfetch(?: the ball)?\b/, 'ball', ['Drag my ball near me, or throw it. I’ll catch it!']], [/\b(?:sing|song)\b/, 'sing', ['La la laaa!']], [/\b(?:cool|sunglasses)\b/, 'cool', ['Too cool for the pool.']], [/\bread\b/, 'read', ['Shh, this is the good part.']], [/\b(?:hug|cuddle)\b/, 'hug', ['Biggest otter hug!']], [/\btricks?\b/, 'juggle', ['Watch this! Three stones at once.']],
 ];
 /** Only a clear, short request counts: "can you jump?", not "I had to jump into the meeting". */
-export function trick(text: string, name: string): { mood: PetMood; line: string } | null {
+export function trick(text: string, name: string): { mood: PetMood; line: string; thing?: string } | null {
   const t = text.toLowerCase().replace(/[’‘]/g, "'").replace(/[.!?,]+/g, ' ').replace(new RegExp(`\\b${name.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '.')}\\b`, 'u'), ' ').replace(/\s+/g, ' ').trim(); if (t.split(' ').length > 9) return null;
   const ask = /^(?:(?:hey|ok|okay|now|please|come on|quibbit|otter|buddy) )*(?:(?:can|could|will|would) you (?:please )?|(?:i want|i'd like) you to |let's see you |show me (?:a |how you |your )?|try to |do (?:a |the |some )?|go (?:and |to )?|give me a |have a |start )?/.exec(t)![0], rest = ` ${t.slice(ask.length)}`.replace(/ (?:for me|please|now|again|around|over|a bit|a little|once|time|some|best)\b/g, '').trim();
   for (const [re, mood, lines] of TRICKS) { const m = re.exec(rest) ?? (ask.includes('go') ? re.exec(t) : null); if (m && rest.replace(m[0], '').replace(/\b(?:a|the|to|up|down|high|fast|ing|s)\b/g, '').trim() === '') return { mood, line: lines[Math.floor(Math.random() * lines.length)]! }; }
+  // "Show me your kite" and "drink hot chocolate" work with every toy, whatever look it wears.
+  const toy = named(/^(?:(?:hey|ok|okay|now|please|quibbit|otter) )*(?:(?:can|could|will|would) you (?:please )?|let's |i want you to )?(?:show me|play(?: with)?|use|eat|drink|have|hold|open|fly|blow|light|ride|beat|take)(?: (?:your|the|a|an|some))? (.+?)(?: (?:now|please|for me|again))*$/.exec(t)?.[1] ?? '', true); if (toy) return { mood: 'play', thing: toy.id, line: `Look, my ${toy.name.toLowerCase()}!` };
   return null;
 }
 
 const HOW: Record<Feeling, string> = { calm: "I'm nice and calm.", playful: "I'm full of energy! I want to run and slide.", sleepy: "I'm a bit sleepy. A nap sounds good.", lonely: "I was a little lonely, but you're here now.", curious: "I'm curious about everything today!", grumpy: "I'm a tiny bit grumpy. Someone poked me a lot.", happy: "I'm really happy today!" };
-export const askedFeeling = (text: string): boolean => /^(?:hey |hi |hello |so |and |\w+,? )?(?:how are you(?: doing| feeling)?(?: today| now)?|how do you feel(?: today| now)?|how's it going|are you (?:ok|okay|happy|sleepy|tired|sad|bored))[?.! ]*$/i.test(text.replace(/[’‘]/g, "'").trim());
+export const askedFeeling = (text: string): boolean => /^(?:(?:hey|hi|hello|so|and|okay|ok|well|hiya)[ ,!.]+)*(?:\w+,? )?(?:how are you(?: doing| feeling)?(?: today| now)?|how do you feel(?: today| now)?|how's it going|are you (?:ok|okay|happy|sleepy|tired|sad|bored))[?.! ]*$/i.test(text.replace(/[’‘]/g, "'").trim());
 export const feelingLine = (f: Feeling): string => `${HOW[f]} How about you?`;
 
 /** How the otter's face should answer what someone just told it. */
@@ -46,6 +50,7 @@ export function quick(text: string, now: number, turn: number): { say: string; g
   if (/\b(?:idiom|phrase of the day|teach me (?:a phrase|an expression))\b/.test(t)) { const [w, m, e] = IDIOMS[at % IDIOMS.length]!; return { say: `Here is a good one: “${w}”. It means ${m}. For example: ${e} When could you use it?`, learn: { front: `word:${m}`, back: w! } }; }
   if (/\btongue.?twister\b/.test(t)) return { say: `Say this three times, slowly first and then faster: ${TWISTERS[at % TWISTERS.length]}` };
   if (/\b(?:quiz me|play a game|word game|grammar (?:quiz|game|test)|test my (?:english|grammar))\b/.test(t)) { const [bad, answer, right] = ERRORS[at % ERRORS.length]!; return { say: `Let’s play Fix the Sentence! What is wrong here? “${bad}” Tell me the correct one.`, game: { answer, right } }; }
-  if (/\b(?:ask me (?:a question|something|anything)|give me a (?:topic|question)|what (?:should|can) we talk about|i'?m bored|let'?s (?:chat|talk))\b/.test(t)) return { say: QUESTIONS[at % QUESTIONS.length]! };
+  if (/\bask me (?:something|a question|anything) about (?:my |the )?(?:job|work|office)\b/.test(t)) return { say: ['What does a normal day at your work look like?', 'What is the hardest part of your job, and how do you handle it?', 'Tell me about something at work that you are proud of.'][at % 3]! };
+  if (/\b(?:ask me (?:a question|something|anything|another(?: one| question)?|one more)|(?:give me )?(?:one more|another|the next|a new) (?:question|topic)|next question|give me a (?:topic|question)|what (?:should|can) we talk about|let'?s (?:chat|talk))\b/.test(t)) return { say: QUESTIONS[at % QUESTIONS.length]! };
   return null;
 }

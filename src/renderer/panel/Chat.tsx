@@ -2,9 +2,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChatMessage, EngineStatus } from '../../shared/types.ts';
 import { call, on } from '../shared/bridge.ts';
-import { Empty, Mic, useApp } from './parts.tsx';
+import { Empty, Icon, Mic, useApp } from './parts.tsx';
 
-const starters = ['Remind me at 6 PM to call home', 'Tell me something fun about otters', 'Help me prepare for an interview', 'Add milk to my to-do list'];
+const starters = ['Ask me a question', 'Help me prepare for an interview', 'Teach me a new word', 'Remind me at 6 PM to call home'];
 const stateText = { off: '', listening: "I'm listening. Take your time.", thinking: 'Thinking…', speaking: 'Speaking. You can interrupt me.' };
 
 export function Chat() {
@@ -21,18 +21,18 @@ export function Chat() {
   const lastId = messages.at(-1)?.id, lastAsk = messages.findLast((m) => m.role === 'user')?.text;
 
   return <section className="chat">
-    <header className="bar"><h1>Chat</h1><span className={`engine ${engine?.ok ? '' : 'bad'}`} title={engine?.problem}>{engine ? (engine.ok ? `${engine.provider === 'online' ? 'Online' : 'On this laptop'}: ${engine.label}` : 'AI not ready') : ''}</span>
-      <button type="button" className="quiet" aria-pressed={settings.speakReplies} onClick={() => void update({ speakReplies: !settings.speakReplies })}>{settings.speakReplies ? 'Voice on' : 'Voice off'}</button>
-      {messages.length > 0 && <button type="button" className="quiet" onClick={() => void attempt(() => call('chat.clear'))}>Clear</button>}</header>
+    <header className="bar"><h1>Chat</h1><span className={`engine ${engine?.ok ? '' : 'bad'}`} title={engine?.problem || engine?.label}>{engine ? (engine.ok ? (engine.provider === 'online' ? 'Online' : 'Private, on this laptop') : 'AI not ready') : ''}</span>
+      <button type="button" className="quiet" aria-pressed={settings.speakReplies} onClick={() => void update({ speakReplies: !settings.speakReplies })}><Icon name={settings.speakReplies ? 'loud' : 'silent'} />{settings.speakReplies ? 'Voice on' : 'Voice off'}</button>
+      {messages.length > 0 && <button type="button" className="quiet" onClick={() => void attempt(() => call('chat.clear'))}>Clear chat</button>}</header>
     <div className="talk" role="log" aria-live="polite">
-      {!messages.length && <Empty mood="happy" title={`Hi${settings.name ? `, ${settings.name}` : ''}! What's on your mind?`}>Talk to me about anything. I also set reminders and help you practise.</Empty>}
+      {!messages.length && <Empty mood="happy" title={`Hi${settings.name ? `, ${settings.name}` : ''}! What's on your mind?`}>Say it in your own words. Mistakes are welcome, I help you polish them.</Empty>}
       {!messages.length && <div className="starters">{starters.map((s) => <button type="button" key={s} onClick={() => send(s)}>{s}</button>)}</div>}
       {messages.map((m) => <div key={m.id} className={`line ${m.role}`}><p>{m.text}</p>
         {m.card && m.card.type !== 'problem' && m.card.type !== 'choice' && m.card.type !== 'practice' && m.card.type !== 'report' && m.id === lastId && <div className="after"><button type="button" onClick={undo}>Undo</button><button type="button" onClick={() => go('notes')}>View</button></div>}
         {m.card?.type === 'choice' && m.id === lastId && m.card.options?.length ? <div className="after">{m.card.options.map((o) => <button type="button" key={o} onClick={() => send(o)}>{o}</button>)}</div> : null}
         {m.card?.type === 'report' && m.id === lastId && <div className="after"><button type="button" onClick={() => go('progress')}>See the full report</button></div>}
         {m.card?.type === 'practice' && m.id === lastId && <div className="after"><button type="button" onClick={() => go('practice')}>Open the brief</button></div>}
-        {m.card?.type === 'problem' && m.id === lastId && <div className="after">{m.card.action === 'settings' ? <button type="button" onClick={() => go('settings')}>Open Settings</button> : lastAsk && <button type="button" onClick={() => send(lastAsk)}>Try again</button>}</div>}
+        {m.card?.type === 'problem' && m.id === lastId && <div className="after">{m.card.action === 'settings' ? <button type="button" onClick={() => go('settings', 'ai')}>Open Settings</button> : lastAsk && <button type="button" onClick={() => send(lastAsk)}>Try again</button>}</div>}
       </div>)}
       {partial && <div className="line assistant"><p>{partial}</p></div>}{busy && !partial && <div className="line assistant"><p className="dots" aria-label="Thinking"><i /><i /><i /></p></div>}<div ref={end} />
     </div>

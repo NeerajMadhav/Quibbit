@@ -16,7 +16,7 @@ const tidy = (t: string) => t.trim().replace(/\s+/g, ' ').replace(/[.!]+$/, '').
 export function wantsFlow(text: string): Flow | null {
   const t = text.trim().replace(/[’‘]/g, "'"); if (t.split(/\s+/).length > 18 || /^(?:what|why|how)\b/i.test(t)) return null;
   if (/\b(?:(?:daily|evening) (?:reflection|review|check-?in)|reflect (?:with me|on my day)|look(?:ing)? back on (?:my|the) day|(?:three|my|some|share) good things|good things (?:exercise|today|from today|about today)|(?:gratitude|thankful) (?:exercise|time|practice|check)|mood check|(?:let's|can we|do a|start a|i want to) (?:do a )?check-?in|end my day|wrap up my day)\b/i.test(t)) return { kind: 'checkin', step: 0, mood: 3, good: '' };
-  const p = /\b(?:help me (?:to )?plan|(?:let's|can we|i want to|i need to) plan|make (?:me )?a plan (?:for|to|about)|plan with me|help me (?:start|get started (?:with|on))|i have a (?:new )?goal)\b[:,]?\s*(.*)$/i.exec(t); return p ? { kind: 'plan', step: 0, goal: tidy(p[1]!.replace(/^(?:for|to|about|on|with)\s+/i, '')), first: '' } : null;
+  const p = /\b(?:help me (?:to )?plan|^(?:(?:can|could) you |please )?plan(?= (?:my|the|for|this|today|tomorrow)\b)|(?:let's|can we|i want to|i need to) plan|make (?:me )?a plan (?:for|to|about)|plan with me|help me (?:start|get started (?:with|on))|i have a (?:new )?goal)\b[:,]?\s*(.*)$/i.exec(t); return p ? { kind: 'plan', step: 0, goal: tidy(p[1]!.replace(/^(?:for|to|about|on|with)\s+/i, '')), first: '' } : null;
 }
 export function begin(f: Flow): Turn {
   if (f.kind === 'checkin') return { flow: f, say: 'Let’s look back for a minute. How was today?', options: MOODS };

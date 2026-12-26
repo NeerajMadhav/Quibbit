@@ -24,7 +24,7 @@ Tick a phase only when its "Done when" checks have been run and passed.
 - [ ] Phase 8: Hardening. Partly done. Left: eight-hour run, weak laptop, Bluetooth, several monitors
 - [ ] Phase 9: Packaging and GitHub release. Packaged contents tested. Left: finished installer, clean-laptop test, Mac and Linux, signing, publishing
 
-**Resume:** the app is built and runs on Windows with `npm start`. Five rounds are built and tested. Next: the user tries it with a real microphone, following GUIDE.md. The installer cannot be finished on this laptop (see Errors); `.github/workflows/ci.yml` builds it on GitHub once the user agrees to publish.
+**Resume:** the app is built and runs on Windows with `npm start`. Five rounds are built and tested, then the six looks, ball play, and a round of real conversations (`talk.test.ts`), the ball kept in front, and a cleaner panel with Settings in five groups. Next: the user tries it with a real microphone, following GUIDE.md. The installer cannot be finished on this laptop (see Errors); `.github/workflows/ci.yml` builds it on GitHub once the user agrees to publish.
 
 **Second round (2026-12-26), asked for after version 1. All built and tested on Windows:**
 
@@ -75,6 +75,9 @@ Why these: few, well-timed nudges beat both many and none ([field experiment](ht
 - [x] Follow-up: every pose is drawn as it would really be seen. On walls: side and back, tummy to the wall, one eye when it looks at the wall. Moving on the floor: head from the side. Book and paper seen from behind. The kick is timed to the ball (`pet.kick`). 581 unit, 28 app and 6 voice tests passed; idle memory 332 MB
 - [x] Follow-up: limits, checks and failures from end to end. Limits for every call (`main/limits.ts`), online pacing and one retry (`ai/providers/pace.ts`), one place for error words (`shared/errors.ts`), backups checked before anything closes, reminder clock and otter survive a failed step, stuck helpers and crashed windows recover. Tests: `tests/unit/safety.test.ts`, `tests/app/safety.spec.ts`
 - [x] Follow-up: full review. Reminders with several times or days, monthly reminders, timers, midnight, half hours and "before" are understood; saved items can be heard, ticked off, moved and removed by talking (`conversation/lists.ts`); a new request is never taken as the answer to an open question; false "I did it" claims are dropped; editing a second reminder no longer keeps the first one's words. Tests: `tests/unit/requests.test.ts`
+- [x] Follow-up: six looks with 25 things each, chosen one by one in Settings (`shared/looks.ts`, `renderer/shared/things.ts`, `panel/Looks.tsx`, tests in `looks.test.ts`). They replace the single winter look. The normal look is the default.
+- [x] Follow-up: ball game with the person (`features/pet/game.ts`, poses `ready`, `reach`, `hold`, tests in `game.test.ts` and `learning.spec.ts`)
+- [x] Follow-up: written answers about itself (`conversation/self.ts`), the otter's own voice (`OTTER` in `shared/body.ts`), and a prompt that returns a finished profile in one box or asks first (`memory/about.ts`)
 - [x] Follow-up: voice under load. The microphone is opened after its receiver is loaded, and "listening" is shown when sound arrives, so first words are not lost. The otter no longer starts on top of someone who has just spoken. The first spoken piece is shorter. Tests: `tests/unit/voice.test.ts`
 - [x] Each side has its own actions. Down is always down: no more turning the whole picture. Swinging only from the top (`behaviour.ts`, `aloftNext`)
 - [x] Light physics: speeding up and slowing down, bouncing, sliding, a real pendulum, soft landings, holding on where it is put down
@@ -1003,3 +1006,5 @@ All read on 2026-12-26.
 | `spawn EPERM` starting `Quibbit.exe` and building the installer | Build and run on this laptop | Defender rule 01443614 (blocks new, unknown programs), set by an IT administrator. **Do not work around it.** Ask IT, or build and test elsewhere |
 | Helpers stayed in memory after a chat, with every test passing | A five-minute timer set only after a successful reply | A reply that is stopped early ends as an error, so the timer was never set. It now sits in `finally` in `helpers.ts`. Test: "gives the memory of voice and AI back" in `care.spec.ts`, with timers sped up 20 times |
 | 8.8 s before the first sound of a fixed reply | Sending the whole reply to the voice at once | `voice.ts` sends one sentence at a time. Now about 1.8 s |
+| The ball could not be grabbed near the otter | Looking only at the ball's own code | The otter's window lay over the ball's and took the press. `pet.ts` `order()` keeps the ball in front after every time the otter comes forward |
+| Held ball did not wake it after "go to sleep", with the unit test passing | Checking the ball after what it was told to do | The ball is now checked before a strong wish, in `behaviour.ts` `advance()`. App test: "wakes up when you hold the ball next to it" |

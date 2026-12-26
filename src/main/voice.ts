@@ -4,6 +4,7 @@
  */
 import type { Settings, SpeechTiming, TurnTiming, VoiceState, VoiceTarget } from '../shared/types.ts';
 import type { EventName, Events } from '../shared/contract.ts';
+import { OTTER_VOICE } from '../shared/body.ts';
 import { breath, isEcho, SentenceSplitter } from '../speech/turns.ts';
 import { Helper } from './helpers.ts';
 import { log } from './log.ts';
@@ -82,9 +83,11 @@ export class VoiceService {
 
   private fromSpeaker(m: any): void {
     if (m.type !== 'audio' || m.turn !== this.turn) { if (m.type === 'error') log('warn', 'speak-error', { message: m.message }); return; }
-    if (!this.playing && m.pcm.length) this.began(); if (m.turn !== this.turn) return; // It gave way, so this piece must stay silent.
-    this.o.emit('audio.play', { turn: m.turn, pcm: m.pcm, rate: m.rate, text: m.text, last: m.last });
+    const first = !this.playing && m.pcm.length > 0; if (first) this.began(); if (m.turn !== this.turn) return; // It gave way, so this piece must stay silent.
+    this.o.emit('audio.play', { turn: m.turn, pcm: m.pcm, rate: m.rate, text: m.text, last: m.last, coo: first && this.o.settings().sounds && this.o.settings().voice === OTTER_VOICE && this.answers++ % 3 === 0 });
   }
+  /** Counts its answers, so only some begin with an otter sound. Every time would soon be too much. */
+  private answers = 0;
   /** The first sound of an answer. */
   private began(): void { this.playing = true; if (this.stamp.end) { this.timing.firstSound = Date.now() - this.stamp.end; this.timings.push(this.timing); if (this.timings.length > 30) this.timings.shift(); log('info', 'voice-turn', { ...this.timing }); this.stamp.end = 0; } if (this.state !== 'off') this.set('speaking');
       // The person may have started again while this reply was being prepared.

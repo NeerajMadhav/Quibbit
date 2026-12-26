@@ -9,7 +9,7 @@ import type { Reminder } from '../../shared/types.ts';
 import { describeTime, parseRequest } from '../reminders/parse.ts';
 
 export type Kind = 'reminder' | 'todo' | 'note';
-export type ListRequest = { do: 'show'; what: Kind | 'all'; today: boolean } | { do: 'done'; words: string; sure: boolean } | { do: 'remove'; what: Kind; words: string; which: 'last' | 'next' | 'all' | '' } | { do: 'move'; words: string; time: string };
+export type ListRequest = { do: 'show'; what: Kind | 'all'; today: boolean; tomorrow?: boolean } | { do: 'find'; words: string } | { do: 'done'; words: string; sure: boolean } | { do: 'remove'; what: Kind; words: string; which: 'last' | 'next' | 'all' | '' } | { do: 'move'; words: string; time: string };
 export interface Answer { say: string; options?: string[]; /** Runs after a clear yes. */ confirm?: { run: () => string }; changed?: ('reminders' | 'todos' | 'notes')[] }
 
 const NOUN = "(reminders?|alarms?|timers?|to-?dos?|to do(?:s| items?)?|tasks?|notes?)", LIST = "(?:(?:to-?do|to do|task|shopping|grocery) )?list";
@@ -21,9 +21,13 @@ export function listRequest(text: string): ListRequest | null {
   const today = /\btoday\b/.test(t), bare = t.replace(/ (?:for |set |left |coming up |due )?(?:today|tomorrow|this week|right now|set|left|coming up|do i have|are there)\b/g, '').trim();
   if ((m = new RegExp(`^(?:what(?:'s| is| are)?|which|show(?: me)?|list|read(?: out)?(?: me)?|tell me|see|check|do i have|have i got|are there|any|open)(?: (?:on|all|any|my|the|of|other|open|current|saved))* ${NOUN}(?: (?:do i have|are there))?$`).exec(bare))) return { do: 'show', what: kindOf(m[1]!), today };
   if (new RegExp(`^(?:(?:what(?:'s| is)?|show(?: me)?|read(?: out)?(?: me)?|tell me|check|open)(?: (?:on|in))? (?:my|the) ${LIST}|what(?:'s| is) (?:on|in) (?:my|the) ${LIST})$`).test(bare) || /^what (?:do i|should i|must i) (?:have|need)?(?: ?to)? ?do$/.test(bare)) return { do: 'show', what: 'todo', today };
+  if (/^(?:what(?:'s| is)(?: on| planned| happening| coming up)?|what do i have|do i have anything)(?: planned| on)?(?: for)? tomorrow$/.test(t)) return { do: 'show', what: 'reminder', today: false, tomorrow: true };
+  if (/^(?:what time|when)(?:'s| is| are) (?:my|the|that) (?:next )?(?:reminder|alarm)s?$/.test(t)) return { do: 'show', what: 'reminder', today: false };
+  if (/^did i (?:miss|forget) (?:anything|something)(?: today)?$/.test(t)) return { do: 'show', what: 'all', today: false };
   if (/^what(?:'s| is) (?:coming up|next|planned|on my (?:schedule|calendar|agenda|plate))(?: (?:for )?(?:me|today))?$|^what do i have (?:planned )?(?:for )?today$|^(?:do i have|have i got) anything (?:planned|coming up|to do)?(?: ?(?:for )?today)?$/.test(t)) return { do: 'show', what: 'all', today };
+  if ((m = /^(?:find|search(?: for)?|show(?: me)?|open|read(?: me)?|where(?:'s| is)|what(?:'s| is| does| was)(?: in| on)?|look for)(?: (?:my|the|a|that))? ?(?:notes? (?:about|on|for|with|of|called|named|say(?:s|ing)?(?: about)?) (.+?)(?: say)?|(.{2,40}?) notes?)$/.exec(t)) && !/^(?:last|latest|newest|all|my|the|any|new)$/.test((m[1] ?? m[2])!)) return { do: 'find', words: strip((m[1] ?? m[2])!) };
   if ((m = /^(?:mark|set|tick|check) (.+?) (?:as |off as )?(?:done|finished|complete|completed|off)$/.exec(t) ?? /^(?:check|tick|cross) off (.+)$/.exec(t))) return { do: 'done', words: thing(m[1]!), sure: true };
-  if ((m = /^(?:i(?:'ve| have)? |i'm )?(?:just |already )?(?:finished|completed|done with|did) (.{2,80})$/.exec(t))) return { do: 'done', words: thing(m[1]!), sure: false };
+  if ((m = /^(?:i(?:'ve| have)? |i'm )?(?:just |already )?(?:finished|completed|done with|did|bought) (.{2,80})$/.exec(t))) return { do: 'done', words: thing(m[1]!), sure: false };
   if ((m = /^(?:change|move|reschedule|postpone|push|shift|update) (?:my |the |that )?(.*?) ?\b(?:reminder|alarm)\b(?: (?:about|for|to) (.+?))? (?:to|till|until) (.+)$/.exec(t))) return { do: 'move', words: `${m[1] ?? ''} ${m[2] ?? ''}`.trim(), time: m[3]! };
   const del = '(?:delete|remove|cancel|clear|erase|drop|get rid of|turn off|take)';
   if ((m = new RegExp(`^${del} (.+?) (?:from|off) (?:my |the )?${LIST}$`).exec(t))) return { do: 'remove', what: 'todo', words: strip(m[1]!.replace(/^(?:the|my) /, '')), which: '' };
@@ -46,14 +50,17 @@ const EVERY: Record<Reminder['repeat'], string> = { none: '', daily: ', every da
 export function answerList(r: ListRequest, d: { notes: NoteService; reminders: ReminderService }, now: number): Answer | null {
   const { notes, reminders } = d, end = new Date(now).setHours(24, 0, 0, 0), open = () => notes.todos().filter((t) => !t.done);
   if (r.do === 'show') {
-    const soon = reminders.list().filter((x) => !r.today || x.dueAt < end), todo = open(), said: string[] = [];
-    if (r.what === 'reminder' || r.what === 'all') said.push(soon.length ? `${soon.length === 1 ? 'You have one reminder' : `You have ${soon.length} reminders`}${r.today ? ' today' : ''}: ${several(soon.slice(0, MOST).map((x) => `${x.state === 'due' ? 'due now' : `${low(describeTime(x.dueAt, now))}${EVERY[x.repeat]}`}, ${low(x.message)}`), soon.length - MOST)}.` : `You have no reminders${r.today ? ' today' : ' set'}.`);
+    const soon = reminders.list().filter((x) => r.tomorrow ? x.dueAt >= end && x.dueAt < end + 86_400_000 : !r.today || x.dueAt < end), todo = open(), said: string[] = [];
+    if (r.what === 'reminder' || r.what === 'all') said.push(soon.length ? `${soon.length === 1 ? 'You have one reminder' : `You have ${soon.length} reminders`}${r.today ? ' today' : r.tomorrow ? ' tomorrow' : ''}: ${several(soon.slice(0, MOST).map((x) => `${x.state === 'due' ? 'due now' : `${low(describeTime(x.dueAt, now))}${EVERY[x.repeat]}`}, ${low(x.message)}`), soon.length - MOST)}.` : `You have no reminders${r.today ? ' today' : r.tomorrow ? ' for tomorrow' : ' set'}.`);
     if (r.what === 'todo' || r.what === 'all') said.push(todo.length ? `On your list: ${several(todo.slice(0, MOST).map((x) => low(x.text)), todo.length - MOST)}.` : 'Your to-do list is empty.');
     if (r.what === 'note') { const n = notes.notes(); said.push(n.length ? `Your newest notes: ${several(n.slice(0, MOST).map((x) => `“${x.title}”`), n.length - MOST)}.` : 'You have no notes yet.'); }
     return { say: said.join(' ') };
   }
+  if (r.do === 'find') { const n = matching(notes.notes(), r.words, (x) => `${x.title} ${x.text}`); return { say: !n.length ? `I can’t find a note about “${r.words}”.` : n.length === 1 ? `Here it is: “${n[0]!.text.trim() ? n[0]!.text.trim().slice(0, 300) : n[0]!.title}”` : `I found ${n.length} notes: ${several(n.slice(0, MOST).map((x) => `“${x.title}”`), n.length - MOST)}.` }; }
   if (r.do === 'done') {
     const hit = matching(open(), r.words, (x) => x.text), due = reminders.list().filter((x) => x.state === 'due'), rung = matching(due, r.words, (x) => x.message);
+    // "I finished the eggs" is only half of "Buy eggs and bread", so the rest must not disappear with it.
+    if (hit.length === 1 && / and /i.test(hit[0]!.text)) { const said = new Set(tokens(r.words)); if (hit[0]!.text.split(/ and /i).some((half) => !tokens(half).some((w) => said.has(w)))) return { say: `“${hit[0]!.text}” is one thing on your list. Is all of it done?`, options: [`Mark ${hit[0]!.text} as done`, 'Not yet'] }; }
     if (hit.length === 1) { const t = hit[0]!; notes.toggleTodo(t.id); notes.remember('Back on your list', () => { if (notes.todos().find((x) => x.id === t.id)?.done) notes.toggleTodo(t.id); }); return { say: `Well done! I ticked off “${t.text}”.`, changed: ['todos'] }; }
     if (hit.length > 1) return { say: 'Which one did you finish?', options: hit.slice(0, 4).map((x) => `Mark ${x.text} as done`) };
     if (rung.length === 1) { reminders.act(rung[0]!.id, 'done'); return { say: `Done with “${rung[0]!.message}”.`, changed: ['reminders'] }; }
@@ -65,7 +72,9 @@ export function answerList(r: ListRequest, d: { notes: NoteService; reminders: R
     const it = hit[0]!, day = new Date(it.dueAt).toDateString() !== new Date(now).toDateString() && !/\b(?:today|tomorrow|tonight|in \d|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{1,2}(?:st|nd|rd|th)|january|february|april|june|july|august|september|october|november|december)\b/.test(r.time);
     const when = parseRequest(`remind me ${/^(?:in|at|on|today|tomorrow|tonight|next|this|the)\b/.test(r.time) || /^[a-z]+day\b/.test(r.time) ? r.time : `at ${r.time}`} to go`, now), at = when?.kind === 'reminder' ? when.dueAt : null; if (at === null) return { say: 'Which time shall I change it to? Say it like “change the reminder to 6 PM”.' };
     // "Change it to 6" keeps the day it already has.
-    let to = at; if (day) { const a = new Date(it.dueAt), b = new Date(at); a.setHours(b.getHours(), b.getMinutes(), 0, 0); if (a.getTime() > now) to = a.getTime(); }
+    // And "to 7" keeps the half of the day it has: 6 PM becomes 7 PM, also when it is asked at night.
+    let time = at; if (/^(?:at )?\d{1,2}(?::\d\d)?(?: o'?clock)?$/.test(r.time.trim())) { const d = new Date(at); d.setHours(d.getHours() % 12 + (new Date(it.dueAt).getHours() >= 12 ? 12 : 0)); if (Number(/\d+/.exec(r.time)![0]) <= 12 && (day || d.getTime() > now)) time = d.getTime(); }
+    let to = time; if (day) { const a = new Date(it.dueAt), b = new Date(time); a.setHours(b.getHours(), b.getMinutes(), 0, 0); if (a.getTime() > now) to = a.getTime(); }
     reminders.save({ id: it.id, message: it.message, dueAt: to, repeat: it.repeat, noteId: it.noteId }); notes.remember('Reminder changed back', () => reminders.restore(it)); return { say: `Changed: ${low(describeTime(to, now))}${EVERY[it.repeat]}, ${low(it.message)}.`, changed: ['reminders'] };
   }
   const word = { reminder: 'reminder', todo: 'to-do', note: 'note' }[r.what], all: { id: number; name: string; at?: number }[] = r.what === 'reminder' ? reminders.list().map((x) => ({ id: x.id, name: x.message, at: x.dueAt })) : r.what === 'todo' ? open().map((x) => ({ id: x.id, name: x.text })) : notes.notes().map((x) => ({ id: x.id, name: x.title }));
