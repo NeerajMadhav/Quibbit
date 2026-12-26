@@ -1,0 +1,46 @@
+# Builds the installers. Speech files are included, so the app talks and listens without any setup.
+appId: app.quibbit.desktop
+productName: Quibbit
+directories: { output: release, buildResources: resources }
+electronDist: node_modules/electron/dist
+npmRebuild: false
+# The app is in English, so the browser's other 50 languages are left out.
+electronLanguages: [en-US]
+publish: null
+icon: resources/icon.png
+files:
+  - out/**
+  - resources/icon.png
+  - package.json
+  - '!**/*.{map,md,d.ts,d.mts}'
+  # NVIDIA-only files add 500 MB. Vulkan covers NVIDIA, AMD and Intel.
+  - '!node_modules/@node-llama-cpp/*-cuda*/**'
+  # Exclusions belong here, not under win/mac/linux: a list there makes the builder add the whole project folder.
+  - '!node_modules/@node-llama-cpp/win-arm64/**'
+  # Only needed to compile AI engines from source, which the app never does. tar also has open security reports.
+  - '!node_modules/{tar,cmake-js}/**'
+  - '!node_modules/node-llama-cpp/templates/**'
+  - '!node_modules/node-llama-cpp/llama/gitRelease.bundle'
+  - '!node_modules/pdfjs-dist/{web,image_decoders,build,legacy/web}/**'
+asarUnpack: ['node_modules/{sherpa-onnx-*,node-llama-cpp,@node-llama-cpp,@napi-rs}/**']
+extraResources:
+  - from: models
+    to: models
+    filter:
+      - silero_vad.onnx
+      - whisper/sherpa-onnx-whisper-base.en/base.en-{encoder,decoder}.int8.onnx
+      - whisper/sherpa-onnx-whisper-base.en/base.en-tokens.txt
+      - kokoro/lexicon-us-en.txt
+      - kokoro/kokoro-int8-en-v0_19/{model.int8.onnx,voices.bin,tokens.txt,LICENSE}
+  - { from: THIRD_PARTY_NOTICES.md, to: THIRD_PARTY_NOTICES.md }
+electronFuses: { runAsNode: false, enableNodeOptionsEnvironmentVariable: false, enableNodeCliInspectArguments: false, enableEmbeddedAsarIntegrityValidation: true, onlyLoadAppFromAsar: true, grantFileProtocolExtraPrivileges: false }
+win: { target: [{ target: nsis, arch: [x64] }] }
+nsis: { oneClick: true, perMachine: false, deleteAppDataOnUninstall: false }
+mac:
+  target: [dmg]
+  category: public.app-category.education
+  extendInfo: { NSMicrophoneUsageDescription: 'Quibbit listens only while you are talking to it.', LSUIElement: true }
+  entitlements: resources/entitlements.mac.plist
+  entitlementsInherit: resources/entitlements.mac.plist
+# Wayland does not let an app place its own window, so Linux uses XWayland.
+linux: { executableArgs: ['--ozone-platform=x11'], target: [AppImage, deb], category: Education, maintainer: Quibbit contributors, synopsis: A desktop otter that helps you speak better English }

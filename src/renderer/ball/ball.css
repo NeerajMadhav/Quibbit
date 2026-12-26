@@ -1,0 +1,4 @@
+/* A window just big enough to click. The ball lies on its lower edge, which is the floor. */
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none; }
+#ball { width: 100%; height: 100%; padding: 0; border: 0; background: none; display: flex; align-items: flex-end; justify-content: center; cursor: pointer; touch-action: none; }
+canvas { image-rendering: pixelated; }

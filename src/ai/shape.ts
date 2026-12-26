@@ -1,0 +1,40 @@
+/**
+ * Keeps replies sensible, whatever the model. Small models repeat themselves, ramble, change speaker or say "as an AI language model".
+ * Works sentence by sentence while the reply is being written, so nothing bad is shown or spoken first.
+ */
+const wordsIn = (t: string) => t.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
+const ROLE = /^\s*(?:user|assistant|human|ai|otter|bot|quibbit|system)\s*:\s*/i;
+const BROKEN = /\bas an? (?:ai|artificial intelligence|language model)\b|\bi(?:'m| am) (?:just )?(?:an? )?(?:ai )?(?:language|computer|text)[- ](?:model|program|based)|\b(?:alibaba|qwen|openai|chatgpt|anthropic|google deepmind)\b.*\b(?:created|made|developed|trained)\b|\b(?:created|made|developed|trained) by (?:alibaba|openai|anthropic|google|qwen)\b|\bhow (?:can|may) i (?:assist|help) you(?: today)?\b|\bi(?:'m| am) here to (?:assist|help)\b|\bfeel free to (?:ask|reach|share)\b|\b(?:let me know|just ask|don't hesitate)\b.*\b(?:help|need|questions?|ask)\b|\bif you (?:need|have) (?:any )?(?:more |other |further )?(?:help|questions|assistance|advice)\b.*\b(?:let me know|ask)\b|\bneed (?:any )?assistance\b|\bthe user\b|\b(?:don't|do not|can't|cannot) (?:actually )?(?:have|feel|experience) (?:any |real |human )?(?:emotions?|feelings?)\b/i;
+
+/** Only fixed rules set or change anything. A model that says it did is wrong, and the person would rely on it. */
+const CLAIM = /\b(?:i'll|i will) (?:be sure to |make sure to |definitely )?(?:let you know|notify you|call you|message you|check back)\b|\bi(?:'ve| have|'ll| will|'m| am)? (?:just |now |already |going to )?(?:set|setting|add(?:ed|ing)?|creat(?:e|ed|ing)|sav(?:e|ed|ing)|delet(?:e|ed|ing)|remov(?:e|ed|ing)|cancell?(?:ed|ing)?|schedul(?:e|ed|ing)|sen[dt]|remind(?:ed)?)\b[^.!?]*\b(?:reminders?|alarms?|timers?|lists?|to-?dos?|notes?|calendar|e-?mails?|you (?:at|in|on|to|about|when|tomorrow))\b|\b(?:reminder|alarm|timer|note|task) (?:has been|have been|is|was) (?:now )?(?:set|added|saved|deleted|created|removed|cancell?ed)\b/i;
+export const falseClaim = (t: string): boolean => CLAIM.test(t.replace(/[’‘]/g, "'"));
+
+export class ReplyShaper {
+  private kept: string[] = []; private seen: string[]; private most: number; private asked = false; done = false;
+  /** `said` is the user's message and `before` the last reply. Repeating either is not an answer. */
+  constructor(most: number, said: string, before = '') { this.most = most; this.seen = [said, ...(before.match(/[^.!?]+[.!?]*/g) ?? [])].map((t) => wordsIn(t).join(' ')).filter((t) => t.split(' ').length > 2); }
+  /** Returns the sentence as it may be shown, or null when it should be left out. */
+  take(sentence: string): string | null {
+    if (this.done) return null; const s = sentence.replace(ROLE, '').replace(/^["“]+|["”]+$/g, '').trim(), w = wordsIn(s); if (!w.length) return null;
+    if (BROKEN.test(s.replace(/[’‘]/g, "'")) || falseClaim(s) || this.seen.some((x) => same(x, w))) return null;
+    const letters = s.match(/\p{L}/gu) ?? []; if (letters.length > 6 && letters.filter((c) => /\p{Script=Latin}/u.test(c)).length < letters.length * 0.5) return null;
+    // One question at a time. A second one makes a learner wonder which to answer.
+    const question = /\?\s*$/.test(s); if (question && this.asked) return null; this.asked ||= question;
+    this.seen.push(w.join(' ')); this.kept.push(s); if (this.kept.length >= this.most || question) this.done = true; return s;
+  }
+  get text(): string { return this.kept.join(' '); }
+  /** Small models often stop after a statement, and then the talk dies. A short question keeps the person speaking, which is the practice. */
+  followUp(said: string, turn: number): string | null {
+    if (this.asked || !this.kept.length || this.kept.length > 2 || /\?\s*$/.test(said) || /^(?:what|who|where|when|why|how|which|can|could|do|does|is|are|tell|give|explain|please|thanks?|thank you|bye|good ?night)\b/i.test(said.trim()) || said.trim().split(/\s+/).length < 4) return null;
+    const q = FOLLOW[turn % FOLLOW.length]!; this.asked = true; this.kept.push(q); return q;
+  }
+}
+/** Nearly the same words, in any order. */
+function same(a: string, b: string[]): boolean { const x = new Set(a.split(' ')), y = new Set(b); if (x.size < 3 || y.size < 3) return a === b.join(' '); let both = 0; for (const w of y) if (x.has(w)) both++; return both / Math.max(x.size, y.size) > 0.85; }
+
+const FOLLOW = ['Tell me a little more!', 'What happened next?', 'And what do you think about it?'];
+const KEEP_TALKING = ['Tell me more! What happened next?', 'Hmm, that’s interesting. What made you think of that?', 'I’d love to hear more. What was the best part?', 'Oh! And how did that make you feel?', 'Good one. Can you give me an example?'];
+/** Used when nothing usable was written. Honest and still friendly. */
+const UNSURE = ['Good question! I’m not sure about that one.', 'Hmm, I don’t know that one well enough to answer.', 'I’m not sure, and I don’t want to guess. What do you think?'];
+export const fallback = (turn: number, said = ''): string => /\?\s*$|^(?:what|who|where|when|why|how|which|can|could|do|does|did|is|are|will|would|should)\b/i.test(said.trim()) ? UNSURE[turn % UNSURE.length]! : KEEP_TALKING[turn % KEEP_TALKING.length]!;

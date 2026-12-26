@@ -1,0 +1,30 @@
+/** Who talks when. The speech processes are replaced, so every moment can be set exactly, whatever the speed of the computer. */
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { breath } from '../../src/speech/turns.ts';
+import { defaultSettings } from '../../src/shared/contract.ts';
+
+const helpers: { name: string; hear: (m: unknown) => void; sent: any[] }[] = [];
+vi.mock('../../src/main/helpers.ts', () => ({ Helper: class { running = true; sent: any[] = []; constructor(o: { name: string; onMessage: (m: unknown) => void }) { helpers.push({ name: o.name, hear: o.onMessage, sent: this.sent }); } start() { return Promise.resolve(); } send(m: unknown) { this.sent.push(m); } stop() {} crash() {} } }));
+const { VoiceService } = await import('../../src/main/voice.ts');
+
+let voice: InstanceType<typeof VoiceService>, events: [string, any][], interrupted: number; const listener = () => helpers.find((h) => h.name === 'listening')!, speaker = () => helpers.find((h) => h.name === 'speaking')!;
+const speech = (on: boolean) => listener().hear({ type: 'speech', on }), turn = (text: string) => listener().hear({ type: 'turn', text, clear: true, transcribeMs: 5, timing: { seconds: 1, speechSeconds: 1, pauses: [] } });
+/** The first piece of sound for the answer that was asked for last. */
+const sound = () => { const t = speaker().sent.findLast((m) => m.turn !== undefined).turn; speaker().hear({ type: 'audio', turn: t, pcm: new Float32Array(10), rate: 24000, text: 'x', last: false }); };
+const played = () => events.filter(([n]) => n === 'audio.play').length;
+beforeEach(async () => { vi.useFakeTimers({ now: 1e12 }); helpers.length = 0; events = []; interrupted = 0; voice = new VoiceService({ models: '', settings: () => ({ ...defaultSettings, speakReplies: true, quiet: false }), emit: (n, d) => { events.push([n, d]); }, heard: () => {}, interrupted: () => { interrupted++; }, unclear: () => {} }); const starting = voice.start('chat'); await vi.advanceTimersByTimeAsync(50); expect(voice.state).toBe('off'); voice.audio(new Float32Array(1600)); await starting; expect(voice.state).toBe('listening'); speech(true); vi.advanceTimersByTime(1500); speech(false); vi.advanceTimersByTime(700); turn('Tell me a story'); voice.say('Once there was an otter.', false); await vi.advanceTimersByTimeAsync(0); });
+afterEach(() => { voice.shutdown(); vi.useRealTimers(); });
+
+const sayAnd = async (t: string) => { voice.say(t, false); await vi.advanceTimersByTimeAsync(0); };
+it('says so when the microphone sends nothing, and can be stopped while it opens', async () => { voice.stop(); events = []; const a = voice.start('chat'); await vi.advanceTimersByTimeAsync(8100); await a; expect(voice.state).toBe('off'); expect(events.filter(([n]) => n === 'voice.problem')).toHaveLength(1); events = []; const b = voice.start('chat'); await vi.advanceTimersByTimeAsync(100); voice.stop(); await b; await vi.advanceTimersByTimeAsync(9000); expect(voice.state).toBe('off'); expect(events.filter(([n]) => n === 'voice.problem')).toHaveLength(0); const c = voice.start('chat'); await vi.advanceTimersByTimeAsync(10); const d = voice.start('practice'); await vi.advanceTimersByTimeAsync(10); voice.audio(new Float32Array(10)); await Promise.all([c, d]); expect([voice.state, voice.target]).toEqual(['listening', 'practice']); });
+it('starts a long sentence with its first half, and loses no word', () => {
+  const long = 'You can practice your English by listening to songs that you like every day.'; expect(breath(long)).toEqual(['You can practice your English', 'by listening to songs that you like every day.']); expect(breath('Nice to see you again, my friend.')).toHaveLength(1);
+  for (const t of [long, 'The sky is blue because small particles scatter the light of the sun.', 'I went to the shop with my brother and his two dogs yesterday.', 'One two three four five six seven eight nine ten.']) expect(breath(t).join(' ')).toBe(t);
+});
+it('speaks when nobody else does', () => { sound(); expect(voice.state).toBe('speaking'); expect(played()).toBe(1); });
+it('does not start on top of someone who is already talking', () => { speech(true); vi.advanceTimersByTime(800); sound(); expect(voice.state).toBe('listening'); expect(played()).toBe(0); expect(interrupted).toBe(1); });
+it('does not start right after someone said something new, while it is still being understood', async () => { speech(true); vi.advanceTimersByTime(800); speech(false); vi.advanceTimersByTime(300); sound(); expect(played()).toBe(0); expect(interrupted).toBe(1); vi.advanceTimersByTime(300); turn('Stop please'); expect(voice.state).toBe('thinking'); await sayAnd('Sure.'); sound(); expect(voice.state).toBe('speaking'); });
+it('stops within half a second when interrupted, also when the words are over quickly', () => { sound(); speech(true); vi.advanceTimersByTime(440); expect(voice.state).toBe('speaking'); vi.advanceTimersByTime(20); expect(voice.state).toBe('listening'); expect(interrupted).toBe(1); });
+it('goes on after a cough', () => { sound(); speech(true); vi.advanceTimersByTime(200); speech(false); vi.advanceTimersByTime(3000); expect(voice.state).toBe('speaking'); expect(interrupted).toBe(0); expect(events.filter(([n]) => n === 'audio.duck').map(([, d]) => d)).toEqual([true, false]); });
+it('is not held back by a cough before the answer', () => { speech(true); vi.advanceTimersByTime(200); speech(false); sound(); expect(played()).toBe(1); });
+it('is not held back for long by a noise that turned out to be nothing', () => { speech(true); vi.advanceTimersByTime(800); speech(false); listener().hear({ type: 'empty' }); sound(); expect(played()).toBe(1); });

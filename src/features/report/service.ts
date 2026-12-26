@@ -1,0 +1,36 @@
+/** Adds up what really happened in a day, week or month. Every number is counted from the person's own data. */
+import type { Db, Row } from '../../storage/database.ts';
+import type { Report, ReportPeriod } from '../../shared/types.ts';
+import { ArchiveService } from '../memory/archive.ts';
+import { topicsOf } from '../memory/digest.ts';
+
+const DAYS: Record<ReportPeriod, number> = { day: 1, week: 7, month: 30 }, WORDS: Record<ReportPeriod, string> = { day: 'Today', week: 'This week', month: 'This month' };
+const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`, list = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : l[0] ?? '');
+export const time = (m: number): string => (m < 60 ? many(m, 'minute') : `${many(Math.floor(m / 60), 'hour')}${m % 60 ? ` ${m % 60} min` : ''}`);
+
+export class ReportService {
+  private db: Db; private archive: ArchiveService; constructor(db: Db) { this.db = db; this.archive = new ArchiveService(db); }
+  private count(from: number, until: number) {
+    const n = (sql: string, ...a: (string | number)[]) => ((this.db.prepare(sql).get(...a, from, until) as Row).n ?? 0) as number, act = (kind: string, title: string) => n('SELECT COUNT(*) AS n FROM activity WHERE kind=? AND title=? AND at>=? AND at<?', kind, title);
+    return { chats: n("SELECT COUNT(*) AS n FROM messages WHERE role='user' AND at>=? AND at<?") + this.archive.digests(from, until).filter((d) => d.start >= from && !this.db.prepare('SELECT 1 FROM messages WHERE at>=? AND at<? LIMIT 1').get(d.start, d.until)).reduce((s, d) => s + d.said, 0),
+      practice: n('SELECT COUNT(*) AS n FROM attempts WHERE at>=? AND at<?'), minutes: Math.round(n('SELECT SUM(seconds) AS n FROM attempts WHERE at>=? AND at<?') / 60), todos: act('todo', 'Finished a to-do'), reminders: act('reminder', 'Finished a reminder'), water: act('care', 'Drank water'), breaks: act('care', 'Took a break') + act('care', 'Moved around'), calm: act('care', 'Took a calm moment'), focus: n("SELECT SUM(CAST(detail AS INTEGER)) AS n FROM activity WHERE kind='focus' AND at>=? AND at<?"), lessons: act('lesson', 'Passed a lesson') };
+  }
+  build(period: ReportPeriod, now = Date.now()): Report {
+    const start = (days: number) => { const d = new Date(new Date(now).setHours(0, 0, 0, 0)); d.setDate(d.getDate() - days); return d.getTime(); }, days = DAYS[period], from = start(days - 1), before = start(days * 2 - 1), c = this.count(from, now + 1), p = this.count(before, from);
+    const checks = this.db.prepare('SELECT mood, good FROM checkins WHERE at>=? AND at<=? ORDER BY at DESC').all(from, now) as Row[], mood = checks.length ? checks.reduce((n, r) => n + r.mood, 0) / checks.length : null, good = checks.map((r) => r.good as string).filter(Boolean).slice(0, 3);
+    const topics = topicsOf([...this.archive.told(from, now + 1), ...this.archive.digests(from, now + 1).map((d) => d.topics.join(' '))], 4, false), better = (this.db.prepare('SELECT said, better, COUNT(*) AS n FROM corrections WHERE at>=? AND at<=? GROUP BY better ORDER BY n DESC, MAX(id) DESC LIMIT 3').all(from, now) as Row[]).map((r) => ({ said: r.said as string, better: r.better as string }));
+    const facts: Report['facts'] = [], add = (label: string, value: number, text: string, was = 0) => { if (value || was) facts.push({ label, text, ...(was && period !== 'day' ? { was: value > was ? 'up' : value < was ? 'down' : 'same' } : {}) }); };
+    add('Messages to me', c.chats, String(c.chats), p.chats); add('Speaking practice', c.practice, `${many(c.practice, 'answer')}${c.minutes ? `, ${time(c.minutes)}` : ''}`, p.practice); add('Lessons passed', c.lessons, String(c.lessons)); add('Focus time', c.focus, time(c.focus), p.focus); add('To-dos finished', c.todos, String(c.todos), p.todos); add('Reminders done', c.reminders, String(c.reminders));
+    add('Water', c.water, period === 'day' ? many(c.water, 'glass', 'glasses') : `${(c.water / days).toFixed(1)} glasses a day`, p.water); add('Breaks', c.breaks, String(c.breaks), p.breaks); add('Calm moments', c.calm, String(c.calm)); if (mood !== null) facts.push({ label: 'Your days felt', text: `${['very low', 'low', 'okay', 'good', 'great'][Math.round(mood) - 1]} on average (${many(checks.length, 'check-in')})` });
+    const low = checks.filter((r) => r.mood <= 2).length, did = [c.practice && `practised speaking ${many(c.practice, 'time')}`, c.focus && `focused for ${time(c.focus)}`, c.todos && `finished ${many(c.todos, 'to-do')}`, c.breaks && `took ${many(c.breaks, 'break')}`, c.water && `drank ${many(c.water, 'glass', 'glasses')} of water`].filter((x): x is string => Boolean(x)), when = WORDS[period];
+    const tip = low >= 3 ? 'Several days felt heavy. Talking to someone you trust could really help, and I’m here too.' : period !== 'day' && c.practice < 3 ? 'Next step: two short speaking practices would already help.' : better[0] ? `One thing to polish: say “${better[0].better}”.` : c.breaks < days && c.chats ? 'Next step: a few more short breaks.' : 'Keep going just like this.';
+    const say = !did.length && !c.chats && !checks.length ? `${when} is still a blank page. Talk to me, practise or finish a to-do, and it will show up here.` : [did.length ? `${when} you ${list(did)}.` : `${when} we talked, and that counts too.`, topics.length ? `We talked about ${list(topics.slice(0, 3))}.` : '', mood !== null && period !== 'day' ? `Your days felt ${['very low', 'low', 'okay', 'good', 'great'][Math.round(mood) - 1]} on average.` : '', p.practice && c.practice > p.practice ? 'That is more practice than before!' : '', tip].filter(Boolean).join(' ');
+    return { period, from, until: now, say, facts, topics, good, better, tip };
+  }
+  text(r: Report, petName: string): string { const d = (t: number) => new Date(t).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }); return [`${petName}: your ${r.period === 'day' ? 'day' : r.period}`, r.period === 'day' ? d(r.until) : `${d(r.from)} to ${d(r.until)}`, '', r.say, '', ...r.facts.map((f) => `${f.label}: ${f.text}`), ...(r.topics.length ? ['', `Topics: ${r.topics.join(', ')}`] : []), ...(r.good.length ? ['', 'Good things:', ...r.good.map((g) => `- ${g}`)] : []), ...(r.better.length ? ['', 'English to polish:', ...r.better.map((b) => `- "${b.said}" is better as "${b.better}"`)] : []), ''].join('\n'); }
+}
+/** "Give me my weekly report", "how was my month", "what did I do today". */
+export function reportRequest(text: string): ReportPeriod | null {
+  const t = text.toLowerCase().replace(/[’‘]/g, "'"); if (t.split(/\s+/).length > 14 || /\b(?:remind|write|finish|send|submit|add|prepare|need to|have to|my (?:boss|manager|team))\b/.test(t)) return null;
+  const m = /\b(?:(day|week|month)ly? (?:report|summary|review|recap)|(daily) (?:report|summary|recap)|(?:report|summary|recap) (?:of|for|on) (?:my |the |this |last )?(day|week|month|today)|how (?:was|is|has been|did) my (day|week|month)(?: (?:go|going|been))?|what (?:did|have) i (?:do|done|achieve|achieved)(?: this| in the last)? (today|week|month))\b/.exec(t); const p = m?.slice(1).find(Boolean); return p ? (p === 'today' || p === 'daily' ? 'day' : (p as ReportPeriod)) : /^(?:show |give )?(?:me )?my report[?.! ]*$/.test(t.trim()) ? 'week' : null;
+}

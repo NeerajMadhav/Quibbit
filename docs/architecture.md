@@ -1,0 +1,92 @@
+# How Quibbit is organised
+
+```
+otter window ─┐                       ┌─ listening process (voice detection, Whisper)
+              ├─ checked calls ─ main ─┼─ speaking process (Kokoro)
+panel window ─┘                       ├─ AI process (llama.cpp), or Ollama, or online
+                                      └─ document process (one per file)
+```
+
+The main process owns all data and decisions. Heavy work runs in helper processes, so a crash there cannot stop the otter or a reminder. Helpers restart up to three times in two minutes.
+
+| Folder | What it owns |
+|---|---|
+| `src/main` | Starting up, windows, security, live voice. `platform.ts` is the only place that knows about Windows, Mac and Linux |
+| `src/features` | One folder per ability: reminders, notes, conversation, coach, documents, memory, history, pet, care, focus, growth, report. No Electron here, so each can be tested alone |
+| `src/ai` | Model connections, prompts, privacy rules (`router.ts`) and safety checks (`guard.ts`) |
+| `src/speech` | Listening, speaking, pronunciation and turn-taking |
+| `src/storage` | The SQLite file, upgrades and backups |
+| `src/renderer` | The otter window and the panel. They only show things and ask |
+| `src/shared` | Data shapes and the list of allowed calls (`contract.ts`) |
+
+## How a message is handled
+
+`conversation/service.ts` tries these in order and stops at the first match: distress, safety check, an answer to an open question or guided talk, quiz answer, memory requests, focus, wishes (`wishes.ts`), care, a missing detail (`clarify.ts`), requests (`split.ts`, one or many), long text (`long.ts`), guided talks (`growth/flows.ts`), recall (`memory/archive.ts`), reports, new name, trick or feeling (`fun.ts`), practice topic, quick game. Only what is left goes to the AI.
+
+Messages that arrive during an answer wait in line, at most 20. "Stop" and distress never wait.
+
+## How it remembers
+
+| Kind | Where | Kept |
+|---|---|---|
+| Facts, likes, interests | `memories`, `interests` | At most 300 automatic ones. What you asked it to keep stays |
+| Habits and liked suggestions | Counted from `activity`, and `habits` | The last 28 days. Shown after four different days |
+| Each day's topics and sentences | `digests` | Daily, joined into weeks after 60 days |
+| Full chats | `messages` | Until `archive.tidy` shortens them, by size, week or month |
+| Words and mistakes to repeat | `reviews` | Until known after 35 days |
+
+All of it is found by rules in `memory/digest.ts`. No model writes a summary, so none can invent one. The model gets the newest messages, the main sentences from earlier in the chat, one fitting older remark and the facts that fit. Online models get older remarks and facts only with permission.
+
+## How the otter decides
+
+`pet/behaviour.ts` keeps five needs that change all the time: energy, boredom, loneliness, curiosity and annoyance. Each possible action gets a weight from them, and one is picked by chance. Nothing is on a timetable. Feelings lean for a while before they show, and big changes pass through a small pose first, so moods do not jump.
+
+`side` says what it holds on to. Each side has its own choices: the floor in `choose`, walls and the top in `aloftNext`, and tricks you ask for in `trick`. `fits` in `shared/body.ts` is the last check: a feeling that needs two free paws becomes holding on. To add an action for a side, add it there and give it a weight. High up, its words are placed below it. For a real conversation or a reminder it comes down.
+
+## Movement and the ball
+
+The main process moves two windows: the otter (`pet/behaviour.ts`) and its ball (`pet/ball.ts`). Each has its own place, speed and weight, and `main/pet.ts` tells each where the other is. The ball's window may only report being pressed and let go (`BALL_MAY` in `main/handlers.ts`). The otter's window draws what is small and quick: the vine's swing (`renderer/pet/swing.ts`) and the soft landing. Sizes and gravity are in one place, `shared/body.ts`. Windows are drawn at a high rate only while something moves. With "reduce motion" on in the system, the ball and the vine stay still.
+
+## Deleting and undo
+
+`take` in `storage/database.ts` removes one row and returns a function that puts it back. The handler gives that to `notes.remember`, so there is one Undo for everything, by button or by voice.
+
+## How care works
+
+`core.ts` looks every 30 seconds and asks `care/service.ts` whether a break, water or eye reminder is due. The service only gets the time and seconds since last input, so every rule can be tested without waiting. `care/calm.ts` holds comfort, jokes and breathing.
+
+## How it stays light
+
+Helpers start when the person turns to the otter and stop after a rest: `REST_AFTER` in `voice.ts`, five minutes in `helpers.ts`. When the otter is hidden or the screen is locked, nothing is drawn.
+
+## How small models are handled
+
+`ai/shape.ts` checks each sentence before it is shown and drops help-desk talk, repeats and talk about being an AI. Times, dates and sums come from `conversation/facts.ts`, never from the model.
+
+## Add something
+
+- **A practice topic or lesson:** one entry in `src/features/coach/library.ts`.
+- **A grammar rule:** one line in `src/features/coach/rules.ts`, plus one wrong and one correct sentence in `tests/unit/coach.test.ts`. It must be nearly always right.
+- **A reminder to look after yourself:** a rule in `src/features/care/service.ts`, its setting in `contract.ts`, and a test in `tests/unit/care.test.ts`.
+- **An "About you" field:** one entry in `ABOUT_FIELDS` in `src/features/memory/about.ts`.
+- **A mood:** one pose in `src/renderer/shared/otter.ts`, its name in `PetMood`, and when to choose it in `src/features/pet/behaviour.ts`. `npm run icons -- sheet.png` draws every pose on one sheet. Ask first what you would really see from here: `look` turns the head (0 front, 1 partly, 2 from the side), and `AT_WALL` says where it looks on a wall. Draw signs such as "?" with `sign`, so they stay readable when the otter faces left.
+- **A guided talk:** its questions in `src/features/growth/flows.ts`, and what to do at the end in `go` in `conversation/service.ts`.
+- **A line in the report:** one `add` in `src/features/report/service.ts`.
+- **A setting people can say out loud:** one line in `src/features/conversation/wishes.ts`.
+- **A trick or quick game:** one entry in `src/features/conversation/fun.ts`.
+- **Something new in History:** a database trigger in a new migration, so no code path can forget it.
+- **A new character:** another file with the same `drawOtter` function.
+- **A local model:** one entry in `src/ai/local-models.ts` with its fixed address, size and checksum.
+- **A data change:** append a migration in `src/storage/database.ts`. Never edit an old one.
+
+## When something goes wrong
+
+- **A call from a window** goes through three gates in `main/handlers.ts`: may this window ask it, is the input right (`shared/contract.ts`), and is it too often (`main/limits.ts`). A new call must be placed in a limit group, or the code does not compile.
+- **Words for a failure** come from `readable` in `shared/errors.ts`. Throw a plain `Error` with a sentence for the person, or a `ModelError`. Anything else becomes a general sentence, and the details go to the log.
+- **Online requests** are paced in `ai/providers/pace.ts`, one pace for each account.
+- **Helpers** (AI, listening, speaking) are restarted after a crash, at most three times in two minutes, and ended when they are stuck. Windows that crash reload, at most three times a minute.
+- **Stored JSON** is read with `parsed` from `storage/database.ts`, so one bad row never hides the others. Several writes that belong together go in `transaction`.
+
+## Find a problem
+
+Settings, "Show diagnostics" gives versions, voice timings and recent errors. The full log is `quibbit.log`, opened from the same place. Conversation text is never logged.

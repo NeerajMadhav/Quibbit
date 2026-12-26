@@ -1,0 +1,224 @@
+# Guide: set up, run and change Quibbit
+
+What Quibbit is and does is in [PRODUCT.md](PRODUCT.md). This page is only about using it.
+
+- [1. Start it for the first time](#1-start-it-for-the-first-time)
+- [2. The first five minutes](#2-the-first-five-minutes)
+- [3. Every day](#3-every-day)
+- [4. All settings](#4-all-settings)
+- [5. Choose the AI](#5-choose-the-ai)
+- [6. Tell it about yourself](#6-tell-it-about-yourself)
+- [7. Files, folders and environment variables](#7-files-folders-and-environment-variables)
+- [8. Commands for developers](#8-commands-for-developers)
+- [9. When something is wrong](#9-when-something-is-wrong)
+
+## 1. Start it for the first time
+
+You need [Node.js](https://nodejs.org) 24 or newer, about 2 GB of free disk space, and 8 GB of memory (16 GB is comfortable). No key, account or settings file is needed.
+
+Open a terminal in the project folder and run these one at a time.
+
+```
+npm install
+```
+
+```
+npm run models
+```
+
+This fetches the speech files, about 320 MB, once. If the `models` folder already has `whisper` and `kokoro` in it, you can skip it.
+
+```
+npm start
+```
+
+The otter appears at the bottom of your screen, and a short welcome page opens.
+
+If you have an installer from a Releases page instead, open it and skip all of the above.
+
+## 2. The first five minutes
+
+![The welcome page](docs/images/welcome.png)
+
+1. **Name your otter**, or keep "Quibbit". You can add your own name.
+2. **Choose where it thinks.** "On this laptop" is private and works without internet. If you already have a model in Ollama, it is found by itself. Otherwise download one there. "Online" is explained in [part 5](#5-choose-the-ai).
+3. Finish the page. Everything else is optional.
+4. **Click the grey ball** on the floor. It turns red, the microphone is on, and the otter comes over to listen. Say "Remind me in ten minutes to stretch". Click the ball again to turn the microphone off. The system may ask for microphone permission the first time.
+5. **Tap the otter** to see Talk, Type and Open. **Drag** it, throw it, or stroke it with the pointer. **Right-click** it for the menu.
+
+![Grey ball: microphone off](docs/images/ball-off.png) ![Red ball: microphone on](docs/images/ball-on.png)
+
+From now on it comes back by itself when you sign in to your computer. Keep the project folder where it is, because that is where it starts from. You can turn this off in Settings.
+
+**Turn it off:** right-click the otter, then Quit.
+
+## 3. Every day
+
+`Ctrl+Shift+Space` (`Cmd+Shift+Space` on a Mac) turns the microphone on or off from any app. You can say or type all of these.
+
+| You want to | Say or type |
+|---|---|
+| Set a reminder | "Remind me at 5 to call mum" |
+| Do several things | "Remind me at 5 to call mum, and add milk, eggs and tea to my list" |
+| Use several times or days | "Remind me at 8 am and 8 pm to take pills", "Remind me every Monday and Wednesday at 7 am to run", "Remind me every month on the 1st at 9 to pay rent" |
+| Set a timer | "Set a timer for 10 minutes" |
+| Hear what is saved | "What are my reminders?", "What's on my list?", "Show my notes" |
+| Tick off or change | "Mark milk as done", "Change the dentist reminder to 6 PM" |
+| Remove something | "Cancel the reminder about mum", "Remove milk from my list". It asks first |
+| Write a note | "Take a note: the budget is due on Friday" |
+| Take something back | "Undo that", or the Undo button |
+| Practise English | "Help me practise for an interview", "Practise explaining recursion", "Quiz me", "Word of the day" |
+| See your mistakes | "Any mistakes?" |
+| Focus | "Focus for 25 minutes on my essay", "How much time is left?", "Stop the timer" |
+| Not be disturbed | "Don't disturb me for an hour", "I'm in a meeting", "You can talk now" |
+| Look back on the day | "Let's look back on my day" |
+| Start something hard | "Help me plan my presentation" |
+| Feel better | "I'm stressed", "Breathe with me", "Tell me a joke" |
+| Ask about earlier chats | "What did we talk about yesterday?", "What did I say about the budget?" |
+| Teach it something | "Remember that my demo is on Friday", "Forget about my demo", "What do you know about me?" |
+| Get a report | "Give me my weekly report", "How was my month?", "What did I do today?" |
+| Change the voice | "Speak slower", "Be louder", "Text only", "Answer in voice" |
+| Change the answers | "Keep it short", "Longer answers" |
+| Change the otter | "Stay at the bottom", "Use all four sides", "I'll call you Mochi", "Dance", "Climb", "Swing", "Play with the ball" |
+| Change a break reminder | "Remind me to drink water every 2 hours", "Stop reminding me to move" |
+
+Reminders can repeat every day, weekday, week or month. For anything else, such as every two hours, the otter says so instead of setting a wrong one.
+
+You can send the next message while it is still answering. It answers them in order. "Stop" ends the current answer.
+
+## 4. All settings
+
+Open them from the otter's right-click menu. Every change is saved at once.
+
+| Setting | Choices | At the start |
+|---|---|---|
+| **AI on this laptop** | Any model found or downloaded | Best one that fits your memory |
+| **I understand, allow online chat** | On, off | Off |
+| Only use companies that don't keep or train on my messages | On, off | On |
+| Let online models see my documents | On, off | Off |
+| Let online models see what you remember about me | On, off | Off |
+| **Speak replies** | On: text and voice. Off: text only | On |
+| Voice | Ten voices, or the computer's own voice (fastest) | Emma |
+| Speaking speed, volume, microphone | | 1.0, 0.9, system default |
+| Length of answers | Short, normal, more detail | Normal |
+| **How active** | Calm, normal, playful | Normal |
+| Size | Small, medium, large | Medium |
+| Where it walks | All four sides, only the bottom | All four sides |
+| Starts a chat by itself | Never, at most 2 or 5 times a day | At most 2 |
+| Quiet mode | Sits still and silent. Reminders still show | Off |
+| Small sounds | Squeaks when you tap it | On |
+| Always ready to talk | Keeps voice and AI loaded, about 1 GB | Off |
+| Come back by itself when the computer starts | On, off | On |
+| **Drink water** | Off, or every 30 to 120 minutes | Every hour, 8 glasses |
+| Get up and move | Off, or every 30 to 90 minutes | Every 45 minutes |
+| Rest your eyes | Off, or every 20 to 40 minutes | Off |
+| Remind me to rest when it is late | On, off | On, after 11 PM |
+| **Remember things about me** | On, off | On |
+| Keep chats for | Until deleted, 90 or 30 days | Until deleted |
+| Shorten old chats | At 50, 100 or 250 MB, every month, every week, never | At 100 MB |
+
+**Want it as quiet as possible?** Set "Starts a chat by itself" to Never, "Where it walks" to the bottom, "How active" to Calm, and "Speak replies" off.
+
+"Shorten old chats" and "Keep chats for" are different. Shortening keeps the topics and your most important sentences of each day, so the otter can still remember them. "Keep chats for" deletes everything older.
+
+## 5. Choose the AI
+
+| Choice | How |
+|---|---|
+| A model you already have in Ollama | Settings, AI on this laptop, Use. Ollama does not need to run |
+| A better local model | Settings, AI on this laptop, Download (1.3 to 3.1 GB). It can pause and continue |
+| Free online models | Settings, AI online: allow it, press "Connect with OpenRouter" and sign in in your browser |
+| Another online service that works like OpenAI's | Settings, AI online, "Use another service or paste a key" |
+
+Your key is encrypted by your system and is never written to a file you could share by accident. What you type or say is sent as text to the online service. Recordings, notes and reminders never are.
+
+A very small model, such as `qwen2.5:0.5b`, answers quickly but can state wrong facts. Reminders, notes, reports, times, dates and sums never depend on it.
+
+## 6. Tell it about yourself
+
+This is optional and takes two minutes.
+
+1. Settings, About you, **Copy the prompt**.
+2. Paste it into an AI tool that knows you, such as ChatGPT, Gemini or Claude. It may ask you a few questions.
+3. Copy its answer, paste it into the box, and press **Save**.
+
+It covers your work, skills, projects, English, goals, coming events, interests, daily routine, what stresses and relaxes you, and how you like to be spoken to. You can also write lines yourself, such as `Goals: speak calmly in meetings`. Passwords, e-mail addresses and long numbers are left out by themselves.
+
+### What it learns by itself
+
+You don't have to do anything for this. Open **Settings, What I've learned about you** to see it:
+
+- **Facts** from what you say, such as your work and what you like. You can add, edit and forget them.
+- **From what you do**: when you usually focus or practise, how much water you drink, and which of its suggestions you like. It then suggests those more often.
+- **Not sure yet**: subjects you have mentioned on two days. On the third day they count as an interest. Remove a wrong one with ×.
+
+A habit appears after at least four different days, so this list is short in the first week. "Forget" on a fact can be undone. "Forget everything" cannot. Turn off "Remember things about me" to stop learning.
+
+### Change or delete anything
+
+| What | Where |
+|---|---|
+| Notes, to-dos, reminders | Notes page: Edit or Delete |
+| Words and sentences that come back for practice | Progress page: Add, Edit or Delete |
+| A mistake you no longer want to see | Progress page: Remove |
+| One line of a chat, or one entry | History page: Delete |
+
+After a delete, press **Undo** in the message at the bottom. Undo brings back only the most recent deletion. Removing a mistake from your list cannot be undone.
+
+## 7. Files, folders and environment variables
+
+**You do not need an `.env` file.** All choices are in Settings.
+
+| Your data | Where |
+|---|---|
+| Windows | `%APPDATA%\Quibbit` |
+| macOS | `~/Library/Application Support/Quibbit` |
+| Linux | `~/.config/Quibbit` |
+
+Inside it: `quibbit.db` (all your data), `backups` (one a day, the newest seven), `models` (AI models you downloaded) and `logs`. To move to another computer, use Export my data and Import a backup in Settings.
+
+These variables exist, and all of them are optional:
+
+| Variable | Use |
+|---|---|
+| `OLLAMA_MODELS` | Where your Ollama models are, if you moved them. The same name Ollama uses |
+| `XDG_CONFIG_HOME` | Linux only: where the start-up entry goes |
+| `ELECTRON_RENDERER_URL` | Set by `npm run dev` by itself |
+| `QUIBBIT_APP` | Tests: run them against a packaged `app.asar` |
+| `QUIBBIT_EXE` | Tests: run the packaged program itself |
+| `SHOTS` | Tests: a folder for screenshots |
+
+`--user-data-dir=<folder>` starts a separate copy with its own empty data. That copy never changes how your computer starts.
+
+## 8. Commands for developers
+
+| Command | What it does |
+|---|---|
+| `npm start` | Builds and runs the app |
+| `npm run dev` | Runs it and reloads the windows when you change them |
+| `npm run check` | Type check and unit tests |
+| `npm run test:app` | Drives the real app, with recorded speech as the microphone |
+| `npm run package` | Builds an installer in `release` |
+| `npm run models` | Fetches the speech files |
+| `npm run icons -- sheet.png` | Draws the icons, and every pose on one sheet |
+
+How the code is organised, and how to add things, is in [docs/architecture.md](docs/architecture.md).
+
+## 9. When something is wrong
+
+| What you see | What to do |
+|---|---|
+| The ball is in the way, or far off | Drag it somewhere else, or throw it. You can also tap the otter and press Talk |
+| The ball does not turn red | Allow the microphone in your system's privacy settings, then pick it under Settings, Voice |
+| "I didn't catch that" again and again | Move closer to the microphone, or type. It understands spoken English only |
+| It writes but does not speak | Turn on "Speak replies" and turn off Quiet mode |
+| Answers start slowly | Choose "Computer's voice", plug in the charger, or turn on "Always ready to talk" |
+| "AI not ready" | Choose or download a model in Settings |
+| It says wrong things | Use a bigger local model or an online one |
+| The otter is gone | Click its icon near the clock, or start Quibbit again. Starting twice only brings it back |
+| It is in the way | Drag it elsewhere, or say "I'm in a meeting" |
+| It did not come back after a restart | The project folder was moved, or the setting is off. Run `npm start` once |
+| Windows blocks `Quibbit.exe` or the installer | It is not signed, and work laptops often block unknown programs. Ask whoever manages the laptop. `npm start` does not need the installer |
+| You want to go back to earlier data | Settings, Privacy and data, Restore an automatic backup |
+
+For anything else, open Settings, Help, **Show diagnostics**. It lists versions, timings and recent errors, and contains nothing you said.

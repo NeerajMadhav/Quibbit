@@ -1,0 +1,99 @@
+/// <reference types="electron" />
+/**
+ * Listening or speaking, one job per process, so Quibbit can hear an interruption while it is generating speech.
+ * Started with the argument "listen" or "speak". Audio stays in memory and is never written to disk.
+ */
+import { readFileSync } from 'node:fs';
+import { cpus } from 'node:os';
+import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { Phonemizer, parseLexicon } from './phonemes.ts';
+import { clarity, looksUnfinished, tidyTranscript } from './turns.ts';
+
+const port = process.parentPort, [role, models] = process.argv.slice(2) as [string, string];
+const sherpa = createRequire(__filename)('sherpa-onnx-node');
+const send = (m: Record<string, unknown>) => port.postMessage(m);
+const RATE = 16_000, WINDOW = 512;
+
+function listen(): void {
+  const w = join(models, 'whisper', 'sherpa-onnx-whisper-base.en');
+  const recognizer = new sherpa.OfflineRecognizer({ featConfig: { sampleRate: RATE, featureDim: 80 }, modelConfig: { whisper: { encoder: join(w, 'base.en-encoder.int8.onnx'), decoder: join(w, 'base.en-decoder.int8.onnx'), language: 'en', task: 'transcribe' }, tokens: join(w, 'base.en-tokens.txt'), numThreads: 4, provider: 'cpu' } });
+  const newVad = () => new sherpa.Vad({ sileroVad: { model: join(models, 'silero_vad.onnx'), threshold: 0.5, minSilenceDuration: 0.25, minSpeechDuration: 0.12, windowSize: WINDOW, maxSpeechDuration: 25 }, sampleRate: RATE, numThreads: 1, provider: 'cpu' }, 60);
+
+  let vad = newVad(), mode: 'conversation' | 'manual' | 'off' = 'off', pending = new Float32Array(0), audio: Float32Array[] = [], kept = 0, dropped = 0, talking = false, quiet = 0, held = false;
+  let segments: { start: number; end: number }[] = [];
+  const reset = () => { vad = newVad(); pending = new Float32Array(0); audio = []; kept = 0; dropped = 0; talking = false; quiet = 0; held = false; segments = []; };
+
+  const decode = (samples: Float32Array): string => { const s = recognizer.createStream(); s.acceptWaveform({ sampleRate: RATE, samples }); recognizer.decode(s); return recognizer.getResult(s).text as string; };
+  let loudness = 0;
+  /** Quiet voices are lifted to a normal level first. Whisper mishears them otherwise. Returns how loud it was. */
+  const louder = (s: Float32Array): number => { let peak = 0; for (const v of s) peak = Math.max(peak, Math.abs(v)); if (peak > 0.001 && peak < 0.45) { const k = Math.min(25, 0.6 / peak); for (let i = 0; i < s.length; i++) s[i]! *= k; } return peak; };
+  const join1 = (): Float32Array => { const all = new Float32Array(kept); let at = 0; for (const c of audio) { all.set(c, at); at += c.length; } return all; };
+  /** Whisper reads at most 30 seconds at once, so long answers are cut at real pauses. */
+  const transcribe = (): string => {
+    const all = join1(), texts: string[] = []; let from = 0;
+    for (let i = 0; i < segments.length; i++) {
+      const next = segments[i + 1], start = segments[from]!.start;
+      if (next && next.end - start < 27 * RATE) continue;
+      const a = Math.max(0, start - dropped - 4800), b = Math.min(all.length, segments[i]!.end - dropped + 4800), part = new Float32Array(b - a + 8000);
+      part.set(all.subarray(a, b), 4000); loudness = Math.max(loudness, louder(part)); texts.push(tidyTranscript(decode(part))); from = i + 1;
+    }
+    return texts.filter(Boolean).join(' ');
+  };
+  const collect = () => { while (!vad.isEmpty()) { const s = vad.front(false); segments.push({ start: s.start, end: s.start + s.samples.length }); vad.pop(); } };
+
+  const finish = (force: boolean) => {
+    if (talking) vad.flush(); collect();
+    const speech = segments.reduce((n, s) => n + s.end - s.start, 0) / RATE;
+    if (speech < 0.25) { if (force) send({ type: 'empty' }); reset(); return; }
+    loudness = 0; const began = Date.now(), heard = clarity(transcribe(), speech, loudness), text = heard.text;
+    // Learners need time to think: an unfinished thought gets one longer wait.
+    if (!force && !held && looksUnfinished(text)) { held = true; return; }
+    if (text) send({ type: 'turn', text, clear: heard.clear, transcribeMs: Date.now() - began, timing: { seconds: (segments.at(-1)!.end - segments[0]!.start) / RATE, speechSeconds: speech, pauses: segments.slice(1).map((s, i) => Math.max(0, (s.start - segments[i]!.end) / RATE)) } });
+    else send({ type: 'empty' });
+    reset();
+  };
+
+  const feed = (chunk: Float32Array) => {
+    const all = new Float32Array(pending.length + chunk.length); all.set(pending); all.set(chunk, pending.length); let at = 0, peak = 0;
+    for (; at + WINDOW <= all.length; at += WINDOW) {
+      const win = all.slice(at, at + WINDOW); for (const v of win) peak = Math.max(peak, Math.abs(v));
+      vad.acceptWaveform(win); audio.push(win); kept += WINDOW;
+      const now = vad.isDetected() as boolean;
+      if (now !== talking) { talking = now; send({ type: 'speech', on: now }); if (now) held = held && false; }
+      collect(); quiet = talking ? 0 : quiet + WINDOW;
+      if (!talking && !segments.length) while (kept > RATE) { dropped += audio[0]!.length; kept -= audio.shift()!.length; }
+      if (mode === 'conversation' && segments.length && !talking && quiet === Math.ceil(((held ? 2.4 : 0.85) * RATE) / WINDOW) * WINDOW) finish(false);
+      if (mode === 'conversation' && held && !talking && quiet > 2.4 * RATE) finish(true);
+      if (kept > 600 * RATE) finish(true);
+    }
+    pending = all.slice(at); send({ type: 'level', value: Math.min(1, peak * 1.6) });
+  };
+
+  port.on('message', ({ data: m }) => {
+    try {
+      if (m.type === 'start') { mode = m.mode; reset(); } else if (m.type === 'audio') { if (mode !== 'off') feed(m.pcm); } else if (m.type === 'finish') finish(true); else if (m.type === 'stop') { mode = 'off'; reset(); }
+    } catch (error) { send({ type: 'error', message: String(error).slice(0, 200) }); reset(); }
+  });
+}
+
+function speak(): void {
+  const k = join(models, 'kokoro', 'kokoro-int8-en-v0_19'), lexicon = join(models, 'kokoro', 'lexicon-us-en.txt');
+  const tts = new sherpa.OfflineTts({ model: { kokoro: { model: join(k, 'model.int8.onnx'), voices: join(k, 'voices.bin'), tokens: join(k, 'tokens.txt'), lexicon }, numThreads: Math.max(2, Math.min(6, Math.floor(cpus().length / 2))), provider: 'cpu' }, maxNumSentences: 1 });
+  const phonemizer = new Phonemizer(parseLexicon(readFileSync(lexicon, 'utf8')));
+  const known = new Set(readFileSync(join(k, 'tokens.txt'), 'utf8').split('\n').map((l) => l.replace(/ \d+\s*$/, '')).filter(Boolean)); known.add(' ');
+  const say = (text: string, sid: number, speed: number) => {
+    const p = [...phonemizer.sentence(text)].filter((c) => known.has(c)).slice(0, 480); if (!p.length) return null;
+    return tts.generate({ text: '', sid, speed, enableExternalBuffer: false, generationConfig: { sid, speed, phonemeCodepoints: [p.map((c) => c.codePointAt(0)!)] } }) as { samples: Float32Array; sampleRate: number };
+  };
+  say('Hi.', 7, 1);
+  let queue: any[] = [], busy = false;
+  const next = () => {
+    const job = queue.shift(); if (!job) { busy = false; return; } busy = true;
+    try { const a = job.text ? say(job.text, job.voice, job.speed) : null; send({ type: 'audio', turn: job.turn, text: job.text, last: job.last, pcm: a?.samples ?? new Float32Array(0), rate: a?.sampleRate ?? 24_000 }); } catch (error) { send({ type: 'audio', turn: job.turn, text: job.text, last: job.last, pcm: new Float32Array(0), rate: 24_000 }); send({ type: 'error', message: String(error).slice(0, 200) }); }
+    setImmediate(next); // Yields so a cancel message is seen between sentences.
+  };
+  port.on('message', ({ data: m }) => { if (m.type === 'speak') { queue.push(m); if (!busy) next(); } else if (m.type === 'cancel') queue = []; });
+}
+
+try { (role === 'listen' ? listen : speak)(); send({ type: 'ready' }); } catch (error) { send({ type: 'failed', message: String(error).slice(0, 300) }); }

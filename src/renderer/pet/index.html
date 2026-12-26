@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8" /><title>Quibbit</title><link rel="stylesheet" href="./pet.css" /></head>
+  <body>
+    <div id="stage">
+      <div id="bubble" role="status" aria-live="polite" hidden></div>
+      <form id="compose" hidden><input id="message" maxlength="2000" autocomplete="off" placeholder="Type to me" aria-label="Message" /><button class="main">Send</button></form>
+      <div id="tools" role="toolbar" aria-label="Talk to your otter" hidden><button id="talk" class="main" type="button">Talk</button><button id="type" type="button">Type</button><button id="open" type="button">Open</button></div>
+    </div>
+    <div id="body"><div id="vine" hidden></div><canvas id="otter" aria-label="Your otter"></canvas></div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
