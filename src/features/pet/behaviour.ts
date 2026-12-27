@@ -73,8 +73,20 @@ export class Behaviour {
   stroke(): void { this.company(0.2); this.needs.annoyance = between(this.needs.annoyance - 0.3); this.react(this.mood === 'sleep' ? 'sleep' : 'love', 2.4, true); }
   /** Asked to do something, by voice or text. Tired otters still try. */
   perform(mood: PetMood, area: Area, thing?: string): void { if (thing === SNOWMAN) mood = 'snow'; if (mood === 'play') { if (!thing) return; this.toy = thing; } this.company(); this.reaction = null; if (TRICKS.includes(mood)) { this.steps = this.trick(mood, area); this.asked = true; } else { this.steps = []; this.react(mood, mood === 'sleep' ? 20 : 4, true); } }
-  /** Someone clicked the ball to talk, so it comes over to listen there. */
-  come(area: Area): void { if (area.ball && Math.abs(area.ball.x - this.x) > area.ball.reach * 1.5) { this.reaction = null; this.steps = [...this.letGo(), { mood: 'run', left: 12, fetch: true }]; this.asked = true; } }
+  /** Called over: to the ball, where it listens, or to a place. Returns null when it comes, and its words when it would rather not. */
+  come(area: Area, to?: number): string | null {
+    const x = to ?? area.ball?.x; if (x === undefined || Math.abs(x - this.x) <= (area.ball?.reach ?? 60) * 1.5) return null;
+    const no = this.refuses(); if (no) { this.steps = []; this.react(no.mood, 2.4, true); return no.line; }
+    this.reaction = null; this.steps = [...this.letGo(), { mood: 'run', left: 12, ...(to === undefined ? { fetch: true } : { target: to }) }]; this.asked = true; return null;
+  }
+  private calls = 0; private refused = false;
+  /** It has a will of its own, more so when poked or tired. Never the first time, and never twice in a row, so it stays a joke and not a fault. */
+  private refuses(): { mood: PetMood; line: string } | null {
+    const { annoyance: a, energy: e } = this.needs, tired = e < 0.28; if (this.calls++ === 0 || this.refused || this.random() >= 0.15 + a * 0.4 + (tired ? 0.25 : 0)) { this.refused = false; return null; }
+    this.refused = true; const pick = (list: string[]) => list[Math.floor(this.random() * list.length)]!;
+    if (tired) return { mood: 'yawn', line: pick(['Too sleepy to walk… carry me?', 'Mmm, my feet are asleep. Pick me up?']) }; if (a > 0.4) return { mood: 'grumpy', line: pick(['Hmph. Not after all that poking.', 'No. I’m still a bit cross.']) };
+    return { mood: pick(['cool', 'shy']) as PetMood, line: pick(['Nope! You come to me.', 'I like it here. Carry me if you want!', 'Not now, this is my spot.', 'Hehe, no. Come and get me!']) };
+  }
   /** Where it stands to have the ball right in front of it, on the side it comes from when there is room. */
   private beside(area: Area): number { const { x, reach } = area.ball!, way = Math.sign(x - this.x) || this.facing, t = x - way * reach; return t < area.left || t > area.right ? x + way * reach : t; }
   /** Let go of in mid-air, with the speed of the hand. Put down gently against an edge, it holds on there. */
@@ -89,7 +101,13 @@ export class Behaviour {
   tick(seconds: number, area: Area, now: Situation): boolean {
     this.played = false; const moving = this.advance(seconds, area, now); if (!this.played) this.game.drop(); return moving;
   }
-  private played = false; private nudged = 0;
+  private played = false; private nudged = 0; /** You held the ball out, so this game is your wish, and goes on until it ends. */ private invited = false; private hush = false; private offered = false;
+  /** Holding the ball near it always means "play with me", also in quiet mode, in a focus session or during a trick. Quiet that starts later ends the game. */
+  private invite(now: Situation): void {
+    const b = now.ball, hush = now.quiet || now.focused; if (b?.held) { this.invited = true; if (this.asked && Math.hypot(b.x - this.x, b.y - this.y) < b.size * 4) { this.asked = false; this.steps = []; } }
+    // Let go of just now, the game itself decides whether it runs after the ball.
+    else if (!b || (!this.game.on && !this.offered) || (hush && !this.hush)) this.invited = false; this.hush = hush; this.offered = Boolean(b?.held);
+  }
   /** Asleep, it notices a ball that is held close to it for a moment, and wakes up to play. */
   private stir(s: number, b: Seen): boolean {
     if (Math.hypot(b.x - this.x, b.y - this.y) > b.size * 3.5) { this.nudged = 0; return false; } if ((this.nudged += s) < 0.6) return false;
@@ -97,8 +115,8 @@ export class Behaviour {
   }
   /** Playing ball together. Returns null when there is no ball game now. */
   private together(s: number, area: Area, now: Situation): boolean | null {
-    const b = now.ball, g = this.game; if (!b || now.focused || this.mood === 'sleep' || (now.still && !b.held && !g.holding)) return null; const n = this.needs, l = this.ledge && area.ledge ? area.ledge : area;
-    if (this.side !== 'floor') { if (!b.held || Math.hypot(b.x - this.x, b.y - this.y) > b.size * 4 || n.energy < 0.3) return null; this.steps = this.letGo(); return this.act(s, area, now); }
+    const b = now.ball, g = this.game; if (!b || (now.focused && !this.invited) || this.mood === 'sleep' || (now.still && !this.invited && !g.holding)) return null; const n = this.needs, l = this.ledge && area.ledge ? area.ledge : area;
+    if (this.side !== 'floor') { if (!b.held || Math.hypot(b.x - this.x, b.y - this.y) > b.size * 4) return null; this.steps = this.letGo(); return this.act(s, area, now); }
     const m = g.play(s, b, { x: this.x, y: this.y, energy: n.energy, left: l.left, right: l.right, pointer: now.pointer, calm: now.activity === 'calm', random: this.random }); this.played = true; if (!m) return null;
     this.steps = []; this.pace = 0; this.easing = null; this.x = m.x; this.mood = m.mood; if (m.facing) this.facing = m.facing; n.boredom = between(n.boredom - s * 0.03); n.loneliness = between(n.loneliness - s * 0.02); n.energy = between(n.energy - s * (m.moving ? 0.004 : 0.001));
     if (m.caught) this.onCatch?.(); if (m.leap) { this.air = { vx: between((b.x - this.x) * 2, -160, 160), vy: -m.leap, mood: 'reach', land: null }; return true; } return m.moving;
@@ -107,7 +125,7 @@ export class Behaviour {
     this.live(seconds, now);
     if (now.held) { if (Math.abs(now.held.x - this.x) > 2) this.facing = now.held.x > this.x ? 1 : -1; this.x = now.held.x; this.y = now.held.y; this.air = null; this.ledge = false; this.side = 'floor'; this.pace = 0; this.steps = []; this.asked = false; this.reaction = null; this.mood = 'drag'; return true; }
     this.x = between(this.x, area.left, area.right);
-    if (!this.steps.length && !this.air) this.asked = false;
+    if (!this.steps.length && !this.air) this.asked = false; this.invite(now);
     const attention = now.alert || !this.asked && (now.still || now.quiet || now.voice !== 'off' || now.busy), ground = this.ground(area);
     if (this.air) { this.aloft = 0; this.played = this.air.mood === 'reach'; return this.fly(seconds, area, now); }
     if (this.side === 'floor' && (this.y > area.floor || (this.ledge && this.y !== ground))) { this.y = this.ledge ? ground : area.floor; }
@@ -125,12 +143,13 @@ export class Behaviour {
     const talk: PetMood | null = now.voice === 'speaking' ? 'talk' : now.voice === 'thinking' || now.busy ? 'think' : now.voice === 'listening' ? 'listen' : null;
     if (now.alert) return this.rest('alert');
     // Before everything it was told to do: "go to sleep" is a strong wish, but a ball held out to it is a newer one.
-    if (this.mood === 'sleep' && now.ball?.held && !now.quiet && !now.focused) { if (this.stir(seconds, now.ball)) return true; } else this.nudged = 0;
+    if (this.mood === 'sleep' && now.ball?.held) { if (this.stir(seconds, now.ball)) return true; } else this.nudged = 0;
     if (this.reaction?.strong) return this.rest(this.reaction.mood);
     if (this.asked) return this.act(seconds, area, now);
     if (talk) return this.rest(talk); if (this.reaction) return this.rest(this.reaction.mood);
-    if (now.away) return this.ease('sleep', seconds); if (now.quiet) return this.ease(this.needs.energy < 0.3 ? 'sleep' : 'sit', seconds);
-    const game = this.together(seconds, area, now); if (game !== null) return game;
+    if (now.away) return this.ease('sleep', seconds);
+    const game = now.quiet && !this.invited ? null : this.together(seconds, area, now); if (game !== null) return game;
+    if (now.quiet) return this.ease(this.needs.energy < 0.3 ? 'sleep' : 'sit', seconds);
     if (now.still) { this.steps = []; if (this.side === 'top') return this.ease('hang', seconds); return this.ease(now.pointer === null ? 'sit' : 'idle', seconds); }
     if (!this.steps.length) { if (!flat(this.side) && this.y >= area.floor) this.side = 'floor'; this.choose(area, now); }
     return this.act(seconds, area, now);

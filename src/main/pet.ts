@@ -61,7 +61,11 @@ export class Pet {
     if (phase === 'start') { this.inHand = grab(this.ball.x, this.ball.y); this.wake(); return false; }
     const h = this.inHand; this.inHand = null; if (h?.moved) this.ball.toss(h.vx, h.vy); this.wake(); return h?.moved ?? false;
   }
-  come(): void { if (!this.settings().quiet) { this.behaviour.come(this.area()); this.wake(); } }
+  /** Called to its ball, or to the pointer. Now and then it says no, and then returns what it says. */
+  come(to: 'ball' | 'pointer'): string | null {
+    if (this.settings().quiet) return to === 'ball' ? null : 'I’m keeping quiet over here. You can pick me up and carry me.';
+    const no = this.behaviour.come(this.area(), to === 'pointer' ? screen.getCursorScreenPoint().x : undefined); this.wake(); return no;
+  }
   /** The window finished loading and needs the current state. */
   ready(): void { this.sent = ''; this.windows.emit('pet.rest', this.resting); this.offset = ''; this.config(); this.windows.emit('pet.bubble', this.bubble); this.windows.emit('pet.tools', this.tools); this.wake(); }
   config(): void { const s = this.settings(); this.windows.emit('pet.config', { scale: SCALE[s.size], name: s.petName }); this.place(); this.wake(); }
@@ -77,7 +81,10 @@ export class Pet {
   hover(over: boolean): void { this.over = over; if (this.win && !this.held) clickThrough(this.win, !over); if (over && this.tools) this.attend(); }
   /** Returns true when it was carried, and false when it was only tapped. */
   drag(phase: 'start' | 'end'): boolean {
-    if (phase === 'start') { this.held = grab(this.behaviour.x, this.behaviour.y); this.wake(); return false; }
+    if (phase === 'start') {
+      // Swinging or leaning, it is drawn beside its real place. The hand always holds its body, wherever it was caught.
+      const h = (this.held = grab(this.behaviour.x, this.behaviour.y)), size = this.sprite; h.dx = Math.max(-size * 0.35, Math.min(size * 0.35, h.dx)); h.dy = Math.max(size * 0.1, Math.min(size * 0.95, h.dy)); this.wake(); return false;
+    }
     const h = this.held; this.held = null; if (h?.moved) { const s = this.settings(); this.behaviour.toss(h.vx, h.vy, this.area(), s.roam === 'all' && !s.quiet && !this.hushed); } this.wake(); return h?.moved ?? false;
   }
   tap(): { mood: PetMood; line: string } { const r = this.behaviour.tap(); if (r.mood === 'run') this.dismiss(); else this.attend(); this.wake(); return r; }
@@ -128,8 +135,9 @@ export class Pet {
     const f = win.getBounds(), over = this.over && c.x >= f.x && c.x < f.x + f.width && c.y >= f.y && c.y < f.y + f.height;
     if (this.tools && !this.composing && !over && now > this.attendUntil && this.voice() === 'off') this.dismiss();
     const hour = new Date(now).getHours(), near = Math.abs(c.x - b.x) < 280 && Math.abs(c.y - (b.y - this.sprite / 2)) < 240 ? c.x : null;
-    const { wear, toys } = this.dress(s, now), area = this.area(), moving = b.tick(Math.min(this.moving || held ? 0.1 : 1, gap) || 0.016, area, { held, alert: this.alerts.length > 0, voice: this.voice(), busy: this.busy, quiet: s.quiet || this.hushed, roam: s.roam, toys, still: this.bubble !== null || h !== null || this.tools, away: powerMonitor.getSystemIdleTime() > 300, night: hour >= 23 || hour < 6, ...this.mind, ball: this.seen(area, c), pointer: this.behaviour.game.holding ? c.x : near, activity: reducedMotion() ? 'calm' : s.activity });
+    const { wear, toys } = this.dress(s, now), area = this.area(), /** Pressed but not carried yet: it holds still, so it cannot run out of the hand. */ pressed = h !== null && !held, moving = !pressed && b.tick(Math.min(this.moving || held ? 0.1 : 1, gap) || 0.016, area, { held, alert: this.alerts.length > 0, voice: this.voice(), busy: this.busy, quiet: s.quiet || this.hushed, roam: s.roam, toys, still: this.bubble !== null || h !== null || this.tools, away: powerMonitor.getSystemIdleTime() > 300, night: hour >= 23 || hour < 6, ...this.mind, ball: this.seen(area, c), pointer: this.behaviour.game.holding ? c.x : near, activity: reducedMotion() ? 'calm' : s.activity });
     this.moving = moving; if (moving) this.place();
+    if (moving && !h && (over || this.over || (c.x >= f.x && c.x < f.x + f.width && c.y >= f.y && c.y < f.y + f.height))) { const w = win.getBounds(); this.windows.emit('pet.pointer', { x: c.x - w.x, y: c.y - w.y }); }
     this.moveBall(gap, area);
     const key = `${b.mood}${b.facing}${b.side}${b.thing}${wear}`; if (key !== this.sent) { this.sent = key; this.place(); this.windows.emit('pet.mood', { mood: b.mood, facing: b.facing, side: b.side, wear, thing: b.thing }); }
     // Slow checks while standing still keep the processor and battery at rest. A hidden otter does not need smooth steps.

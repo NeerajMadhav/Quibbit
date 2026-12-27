@@ -24,7 +24,7 @@ Tick a phase only when its "Done when" checks have been run and passed.
 - [ ] Phase 8: Hardening. Partly done. Left: eight-hour run, weak laptop, Bluetooth, several monitors
 - [ ] Phase 9: Packaging and GitHub release. Packaged contents tested. Left: finished installer, clean-laptop test, Mac and Linux, signing, publishing
 
-**Resume:** the app is built and runs on Windows with `npm start`. Five rounds are built and tested, then the six looks, ball play, and a round of real conversations (`talk.test.ts`), the ball kept in front, and a cleaner panel with Settings in five groups. Next: the user tries it with a real microphone, following GUIDE.md. The installer cannot be finished on this laptop (see Errors); `.github/workflows/ci.yml` builds it on GitHub once the user agrees to publish.
+**Resume:** the app is built and runs on Windows with `npm start`. Five rounds are built and tested, then the six looks, ball play, and a round of real conversations (`talk.test.ts`), the ball kept in front, and a cleaner panel with Settings in five groups. Then plans and lists in ordinary talk (`plans.ts`, `todos.ts`, `organise.test.ts`), an own sound and effect for everything (`sounds.ts`), and a desktop shortcut. Next: the user tries it with a real microphone, following GUIDE.md. The installer cannot be finished on this laptop (see Errors); `.github/workflows/ci.yml` builds it on GitHub once the user agrees to publish.
 
 **Second round (2026-12-26), asked for after version 1. All built and tested on Windows:**
 

@@ -3,6 +3,7 @@
  * Nothing is recorded to disk: samples go straight to the listening process.
  */
 import { call, on } from '../shared/bridge.ts';
+import { playTune } from './sounds.ts';
 import workletUrl from './recorder.worklet.js?url&no-inline';
 
 let capture: { context: AudioContext; stream: MediaStream } | null = null, wanted = 0;
@@ -49,6 +50,8 @@ export function chirp(kind: keyof typeof CHIRPS): void {
   const { context, gain } = speaker(); void context.resume();
   for (const [from, to, wait] of CHIRPS[kind]) { const at = context.currentTime + 0.01 + wait, tone = context.createOscillator(), shape = context.createGain(), off = 0.94 + Math.random() * 0.12; tone.type = 'triangle'; tone.frequency.setValueAtTime(from * off, at); tone.frequency.exponentialRampToValueAtTime(to * off, at + 0.08); shape.gain.setValueAtTime(0.0001, at); shape.gain.exponentialRampToValueAtTime(0.09, at + 0.02); shape.gain.exponentialRampToValueAtTime(0.0001, at + 0.13); tone.connect(shape).connect(gain); tone.start(at); tone.stop(at + 0.15); }
 }
+
+export const tune = (name: string): void => { const { context, gain } = speaker(); void context.resume(); playTune(name, context, gain); };
 
 const samples = new Float32Array(256);
 /** How loud Quibbit is right now, from 0 to 1. Drives the mouth. */

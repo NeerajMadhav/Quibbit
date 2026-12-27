@@ -16,6 +16,9 @@ function png(w: number, h: number, at: (x: number, y: number) => string): Buffer
 mkdirSync('resources', { recursive: true });
 const face = drawOtter('idle', { time: 0.1, blink: false, mouth: 0 });
 writeFileSync('resources/icon.png', png(SIZE * 10, SIZE * 10, (x, y) => palette[face[Math.floor(y / 10) * SIZE + Math.floor(x / 10)]!]!));
+// Windows shortcuts need an .ico. That is a small header with the same picture behind it, 256 wide.
+const small = png(256, 256, (x, y) => { const u = Math.floor((x - 24) / 4), v = Math.floor((y - 24) / 4); return u >= 0 && v >= 0 && u < SIZE && v < SIZE ? palette[face[v * SIZE + u]!]! : ''; }), head = Buffer.alloc(22);
+head.writeUInt16LE(1, 2); head.writeUInt16LE(1, 4); head.writeUInt16LE(1, 10); head.writeUInt16LE(32, 12); head.writeUInt32LE(small.length, 14); head.writeUInt32LE(22, 18); writeFileSync('resources/icon.ico', Buffer.concat([head, small]));
 const sheet = process.argv[2];
 if (sheet) { const s = 4, cols = 7, rows = Math.ceil(moods.length / cols), cell = SIZE * s + 12, frames = moods.map((m) => drawOtter(m, { time: m === 'snow' ? 15 : m === 'play' ? 2.6 : 0.9, blink: false, mouth: 0.6 })); writeFileSync(sheet, png(cols * cell, rows * cell, (x, y) => { const i = Math.floor(y / cell) * cols + Math.floor(x / cell), px = Math.floor((x % cell) / s), py = Math.floor((y % cell) / s); return (frames[i] && px < SIZE && py < SIZE && palette[frames[i]![py * SIZE + px]!]) || '#dfeeea'; })); console.info(moods.join(' ')); }
 // A second path makes a picture of the six looks: each one dressed, and then with five of its toys.

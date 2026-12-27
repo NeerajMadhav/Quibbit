@@ -5,7 +5,9 @@ const speech = (name: string) => `${process.cwd().replace(/\\/g, '/')}/test-resu
 
 test('spoken request becomes a reminder, and the reply is spoken aloud', async () => {
   const { app, pet, panel, call } = await launch({ microphone: speech('reminder'), settings: { speakReplies: true, volume: 0 } }); await call('voice.start', { target: 'chat' });
-  await expect.poll(async () => (await call('reminders.list')).length, { timeout: 40_000 }).toBe(1); const [r] = await call('reminders.list');
+  await expect.poll(async () => (await call('reminders.list')).length, { timeout: 40_000 }).toBe(1);
+  // The voice pauses between its two sentences, so the second one may arrive on its own.
+  await expect.poll(async () => (await call('reminders.list'))[0].message.toLowerCase(), { timeout: 20_000 }).toContain('meeting'); const [r] = await call('reminders.list');
   expect(new Date(r.dueAt).getHours()).toBe(14); expect(r.message.toLowerCase()).toContain('meeting'); await expect(pet.locator('#otter')).toHaveAttribute('data-mood', 'talk', { timeout: 20_000 });
   await expect.poll(async () => (await call('voice.state')).state, { timeout: 30_000 }).toBe('listening'); await panel.getByRole('button', { name: 'Stop' }).click(); expect((await call('voice.state')).state).toBe('off');
   expect((await call('chat.history')).filter((m: any) => m.card?.type === 'problem')).toEqual([]); console.info((await call('chat.history')).map((m: any) => `${m.role}: ${m.text}`).join('\n'), '\n', (await call('diagnostics.get')).split('\n').filter((l: string) => /Voice reply|problem|none|"/.test(l)).join('\n')); await app.close();
@@ -34,4 +36,13 @@ test('a quiet voice that changes its mind is understood', async () => {
 });
 test('garbled speech never sets anything by accident, and the microphone keeps working', async () => {
   const { app, call } = await launch({ microphone: speech('garbled') }); await call('voice.start', { target: 'chat' }); await new Promise((r) => setTimeout(r, 14_000)); console.info('garbled →', (await call('chat.history')).map((m: any) => `${m.role}: ${m.text}`).join(' | ') || 'nothing accepted'); expect(await call('reminders.list')).toHaveLength(0); expect(await call('todos.list')).toHaveLength(0); expect((await call('voice.state')).state).not.toBe('off'); await app.close();
+});
+test('a plan and a list, part spoken and part typed, end up in one place', async () => {
+  const { app, panel, call } = await launch({ microphone: speech('together'), settings: { speakReplies: false } }); await call('voice.start', { target: 'chat' });
+  await expect.poll(async () => (await call('reminders.list')).map((r: any) => `${r.message} ${new Date(r.dueAt).getHours()}`).join(), { timeout: 40_000 }).toMatch(/^Meeting with \w+ 15/i);
+  await expect.poll(async () => (await call('todos.list')).map((t: any) => t.text).join(), { timeout: 40_000 }).toBe('Buy milk,Buy eggs,Buy bread'); await call('voice.stop');
+  // The rest is typed, and the page that shows the list is open meanwhile.
+  await panel.getByRole('button', { name: 'Notes', exact: true }).click(); await call('chat.send', { text: 'um also call the plumber' }); await call('chat.send', { text: 'thats all' });
+  await expect(panel.getByText('Call the plumber')).toBeVisible(); await expect(panel.getByText('Buy eggs')).toBeVisible(); await expect(panel.getByText(/Meeting with/).first()).toBeVisible();
+  expect((await call('chat.history')).at(-1).text).toMatch(/your list is ready/); await app.close();
 });

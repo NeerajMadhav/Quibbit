@@ -27,7 +27,9 @@ import { VoiceService } from './voice.ts';
 import { Pet } from './pet.ts';
 import { log } from './log.ts';
 import { readable } from '../shared/errors.ts';
-import { speechModels, startAtLogin } from './platform.ts';
+import { chosen, lookNow, thing } from '../shared/looks.ts';
+import { mended } from '../speech/turns.ts';
+import { desktopShortcut, speechModels, startAtLogin } from './platform.ts';
 import type { Windows } from './windows.ts';
 
 export class Core {
@@ -44,23 +46,23 @@ export class Core {
     this.downloads = new Downloader(join(this.folder, 'models'), (p) => { emit('engine.download', p); if (p.state === 'done') this.update({ localModel: p.id, mode: 'local', localEngine: 'builtin' }); });
     this.notes = new NoteService(this.db); this.memory = new MemoryService(this.db); this.history = new HistoryService(this.db); this.care = new CareService(this.history); this.archive = new ArchiveService(this.db); this.habits = new HabitService(this.db); this.reports = new ReportService(this.db); this.focus = new FocusService((s) => this.focusOver(s.kind, s.minutes, s.on)); this.documents = new DocumentService(this.db); this.coach = new CoachService(this.db, this.router, this.documents);
     this.voice = new VoiceService({ models: speechModels(), settings, emit: (name, data) => { emit(name, data); if (name === 'voice.state') this.pet.config(); if (name === 'voice.level') this.pet.loud = data as number; if (name === 'voice.problem') this.pet.say(data as string); }, heard: (text, timing, target) => void this.onHeard(text, timing, target), interrupted: () => this.chat.stop(), unclear: (times) => this.unclear(times) });
-    this.pet = new Pet(windows, settings, () => this.voice.state); this.pet.behaviour.onCatch = () => this.chirp('happy');
+    this.pet = new Pet(windows, settings, () => this.voice.state); this.pet.behaviour.onCatch = () => { if (!this.focus.session) this.chirp('happy'); };
     this.reminders = new ReminderService(this.db, (due, missed) => {
       emit('data.changed', 'reminders'); const began = Date.now();
       // Let a sentence finish, but never hold a reminder back for more than 30 seconds.
       const show = () => { if ((this.voice.state === 'speaking' || this.voice.state === 'thinking') && Date.now() - began < 30_000) { setTimeout(show, 500); return; }
-        const open = due.filter((d) => { try { return this.reminders.get(d.id).state === 'due'; } catch { return false; } }); if (!open.length) return; this.pet.alert(open); log('info', 'reminder-shown', { count: open.length, missed, lateMs: Date.now() - open[0]!.dueAt });
+        const open = due.filter((d) => { try { return this.reminders.get(d.id).state === 'due'; } catch { return false; } }); if (!open.length) return; this.pet.alert(open); this.effect(open.every((r) => r.message === 'Your time is up') ? 'timer' : 'ring'); log('info', 'reminder-shown', { count: open.length, missed, lateMs: Date.now() - open[0]!.dueAt });
         if (Notification.isSupported()) for (const r of open.slice(0, 3)) { const n = new Notification({ title: missed ? 'You missed this' : `${this.settings.petName} has a reminder`, body: r.message, silent: Boolean(this.focus.session) }); n.on('click', () => { if (!this.pet.visible) this.pet.toggle(); }); n.show(); }
         // During a focus session or a meeting it shows the reminder without a sound.
         if (!this.focus.session) this.voice.say(`${missed ? 'While I was away, you had' : 'Reminder'}: ${open.map((r) => r.message).slice(0, 3).join('. ')}.`, true); };
       show();
     });
     this.chat = new ConversationService({ db: this.db, reminders: this.reminders, notes: this.notes, memory: this.memory, router: this.router, settings, out: {
-      message: (m) => { emit('chat.message', m); if (m.role === 'assistant') { this.lastTalk = Date.now(); this.pet.behaviour.company(); this.pet.say(m.text, answers(m)); const c = m.card?.type; if (c === 'reminder' || c === 'note' || c === 'todo') this.pet.react('note', 2.5); else if (c === 'problem') this.pet.react('confused', 3); } },
+      message: (m) => { emit('chat.message', m); if (m.role === 'assistant') { this.lastTalk = Date.now(); this.pet.behaviour.company(); this.pet.say(m.text, answers(m)); const c = m.card?.type; if (c === 'reminder' || c === 'note' || c === 'todo') { this.pet.react('note', 2.5); this.effect(c); } else if (c === 'problem') this.pet.react('confused', 3); } },
       focus: (r) => this.focusSaid(r), adjust: (change) => { this.update(change); },
       partial: (text) => { emit('chat.partial', { text }); this.pet.say(text); }, idle: () => { this.pet.busy = false; emit('chat.idle', null); this.voice.idle(); }, changed: (kind) => emit('data.changed', kind), speak: (text, last) => this.voice.say(text, last),
       practice: (topic, interview) => void this.startPractice(topic, interview),
-      perform: (mood, thing) => this.pet.perform(mood, thing), face: (mood) => this.pet.react(mood, 3), feeling: () => this.pet.behaviour.feeling, rename: (petName) => { this.update({ petName }); },
+      come: () => this.pet.come('pointer') ?? 'Coming!', perform: (mood, thing) => { this.pet.perform(mood, thing); this.effect(thing ?? mood); }, effect: (name) => this.effect(name), face: (mood) => this.pet.react(mood, 3), feeling: () => this.pet.behaviour.feeling, rename: (petName) => { this.update({ petName }); },
       care: (r) => this.careSaid(r), breathe: (minutes) => this.breathe(minutes), mistake: (turn) => this.coach.ownMistake(turn), failed: (e) => log('error', 'answer-failed', { name: (e as Error)?.name, code: (e as { code?: string })?.code ?? '' }) } });
     this.pet.busy = false; this.housekeeping = setInterval(() => this.tidy(), 6 * 3_600_000);
     this.emit = emit;
@@ -79,10 +81,13 @@ export class Core {
   /** A click on the ball. The otter comes to it and listens there. */
   async microphone(): Promise<void> {
     if (this.voice.state !== 'off') return this.voice.stop();
-    this.accepted('talk'); this.pet.come(); try { await this.voice.start('chat'); } catch (error) { this.pet.say(readable(error)); }
+    this.accepted('talk'); const no = this.pet.come('ball'); if (no) this.pet.say(`${no} I can hear you from here.`); try { await this.voice.start('chat'); } catch (error) { this.pet.say(readable(error)); }
   }
   stroked(): void { this.pet.stroke(); this.chirp('happy'); }
   private chirp(kind: 'happy' | 'grumpy' | 'sleepy'): void { if (!this.settings.quiet && this.settings.sounds && this.voice.state === 'off') this.emit('audio.chirp', kind); }
+
+  /** The own sound and effect of a thing, a trick or something saved. While it listens, it makes no sound, because it would hear itself. */
+  effect(name: string): void { this.emit('pet.effect', { name, sound: this.settings.sounds && !this.settings.quiet && !this.focus.session && this.voice.state !== 'listening' }); }
 
   /** Now and then it starts a conversation itself, about something real. Never often, never in quiet or calm mode, never while the user is away. */
   idea(now = Date.now()): { key: Offer; text: string; buttons: BubbleButton[] } | null {
@@ -166,7 +171,7 @@ export class Core {
   begin(): void {
     this.carer = setInterval(() => this.look(), 30_000); this.look();
     this.chatter = setInterval(() => this.maybeChat(), 60_000);
-    this.reminders.start(); this.tidy(); if (this.settings.onboarded) startAtLogin(this.settings.startAtLogin);
+    this.reminders.start(); this.tidy(); desktopShortcut(this.settings.desktopShortcut); if (this.settings.onboarded) startAtLogin(this.settings.startAtLogin);
     // Voice and AI load when the user turns to the otter, not at start, so an idle otter stays light.
     if (this.settings.onboarded) setTimeout(() => { if (this.settings.alwaysReady) this.warm(); const f = this.reminders.followUp(); if (f) this.chat.say(`How did it go: ${f.message.replace(/^./, (c) => c.toLowerCase()).replace(/\bmy\b/gi, 'your')}?`, null, false); }, 4000);
   }
@@ -179,7 +184,7 @@ export class Core {
   private async onHeard(text: string, timing: SpeechTiming, target: VoiceTarget): Promise<void> {
     this.heard = { text, timing };
     if (target === 'lesson') return;
-    try { if (target === 'practice') await this.submitPractice(text, timing); else { /* What was just said out loud replaces an unfinished answer. */ this.chat.stop(); await this.send(text); } } catch (error) { const message = readable(error); log('error', 'turn-failed', { name: (error as Error).name }); this.emit('voice.problem', message); this.pet.busy = false; this.voice.idle(); }
+    try { if (target === 'practice') await this.submitPractice(text, timing); else { /* What was just said out loud replaces an unfinished answer. */ this.chat.stop(); await this.send(mended(text, this.settings.petName)); } } catch (error) { const message = readable(error); log('error', 'turn-failed', { name: (error as Error).name }); this.emit('voice.problem', message); this.pet.busy = false; this.voice.idle(); }
   }
   async submitPractice(text: string, timing: SpeechTiming | null) {
     this.pet.busy = true; this.pet.config();
@@ -209,6 +214,9 @@ export class Core {
     // A key belongs to one service. It must never be sent to a different address.
     if (before.onlineBaseUrl !== this.settings.onlineBaseUrl) this.vault.clear();
     if (this.settings.onboarded && (before.startAtLogin !== this.settings.startAtLogin || !before.onboarded)) startAtLogin(this.settings.startAtLogin);
+    if (before.desktopShortcut !== this.settings.desktopShortcut) desktopShortcut(this.settings.desktopShortcut);
+    // What was just put on, or the new look, shows itself. A toy is shown when it starts to play with it.
+    if (before.look !== after.look) this.effect(`look.${after.look}`); else { const look = lookNow(after.look), was = look ? chosen(before, look) : [], added = look ? chosen(after, look).filter((id) => !was.includes(id) && thing(id)?.kind !== 'toy') : []; if (added.length === 1) this.effect(added[0]!); }
     if (this.settings.mode === 'online' || this.settings.localEngine === 'ollama') this.builtin.stop(); else if (before.mode !== this.settings.mode || before.localEngine !== this.settings.localEngine || before.localModel !== this.settings.localModel) this.warmModel();
     if (this.settings.quiet && !before.quiet) this.voice.hush(); if (this.settings.alwaysReady && !before.alwaysReady) this.warm(); if (this.settings.onboarded && !before.onboarded) { this.warm(); this.pet.react('happy', 3); }
     this.emit('settings', this.settings); this.pet.config(); return this.settings;

@@ -34,7 +34,7 @@ It lives on all four sides of the screen, and does on each what makes sense ther
 
 It has a little weight. It speeds up and slows down, bounces after a fall, lands softly, and swings like a real pendulum. Put it down gently at an edge and it holds on. Holding on makes it tired, so it always comes down again. It has 57 poses, each drawn as you would really see it: walking and running from the side, and on a wall with its tummy to the wall, so you see its back and side. It only turns its head to greet or talk to you. Five needs (energy, boredom, loneliness, curiosity, annoyance) rise and fall all the time and decide what it does next.
 
-Tap it and it answers, more strongly each time. Stroke it, carry it, throw it. If something goes well it is proud with you, and when you are sad it brings a hug.
+Tap it and it answers, more strongly each time. Stroke it, carry it, throw it, at any moment. Call it and it comes, but now and then it would rather not. If something goes well it is proud with you, and when you are sad it brings a hug.
 
 ![Every pose](docs/images/moods.png)
 
@@ -57,6 +57,8 @@ You always see the answer as text. With "Speak replies" on, you hear it as well.
 If something important is missing, it asks: "Sure! What should I remind you about, and when?" A long text is read in pieces. It tells you the main points and offers to save it.
 
 ### Reminders, notes and to-dos
+
+You do not need commands. “I have a meeting at 2” becomes a reminder, and a to-do list can grow over many messages, part spoken and part typed. Fillers and changes of mind are left out. Habits, the past and other people's plans stay talk.
 
 You can also ask and change things by talking: “What are my reminders?”, “Mark milk as done”, “Change the dentist reminder to 6 PM”, “Cancel the reminder about mum”, “Set a timer for 10 minutes”. One sentence may hold several times or days, and reminders can repeat every day, weekday, week or month. Removing always asks first, and “undo” brings it back.
 

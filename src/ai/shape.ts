@@ -9,7 +9,7 @@ const BROKEN = /\bas an? (?:ai|artificial intelligence|language model)\b|\bi(?:'
 /** Promises it cannot keep, and phrases of a help desk. */
 const EMPTY = /\bi(?:'ll| will) (?:make sure|be sure|keep (?:an eye|you|in mind|that in mind)|stay (?:up|tuned)|look into|get back)\b|\bi don't have (?:any )?personal (?:opinions?|feelings?|experiences?|preferences?)\b|\bwhat can i do for you\b|\blet's continue working\b|\bstay up-to-date\b|\bhow can i help\s*\?/i;
 /** Only fixed rules set or change anything. A model that says it did is wrong, and the person would rely on it. */
-const CLAIM = /\b(?:i'll|i will) (?:be sure to |make sure to |definitely )?(?:let you know|notify you|call you|message you|check back)\b|\bi(?:'ve| have|'ll| will|'m| am)? (?:just |now |already |going to )?(?:set|setting|add(?:ed|ing)?|creat(?:e|ed|ing)|sav(?:e|ed|ing)|delet(?:e|ed|ing)|remov(?:e|ed|ing)|cancell?(?:ed|ing)?|schedul(?:e|ed|ing)|sen[dt]|remind(?:ed)?)\b[^.!?]*\b(?:reminders?|alarms?|timers?|lists?|to-?dos?|notes?|calendar|e-?mails?|you (?:at|in|on|to|about|when|tomorrow))\b|\b(?:reminder|alarm|timer|note|task) (?:has been|have been|is|was) (?:now )?(?:set|added|saved|deleted|created|removed|cancell?ed)\b/i;
+const CLAIM = /\b(?:i'll|i will) (?:be sure to |make sure to |definitely )?(?:let you know|notify you|call you|message you|check back|check in)\b|\bi(?:'ve| have|'ll| will|'m| am)? (?:just |now |already |going to )?(?:set|setting|ma(?:ke|king|de)|put|writ(?:e|ing|ten)|not(?:e|ed|ing)|updat(?:e|ed|ing)|add(?:ed|ing)?|creat(?:e|ed|ing)|sav(?:e|ed|ing)|delet(?:e|ed|ing)|remov(?:e|ed|ing)|cancell?(?:ed|ing)?|schedul(?:e|ed|ing)|sen[dt]|remind(?:ed)?)\b[^.!?]*\b(?:reminders?|alarms?|timers?|lists?|to-?dos?|notes?|calendar|e-?mails?|you (?:at|in|on|to|about|when|tomorrow))\b|\b(?:let's|let me|we can|we'll) (?:set|add|create|save|make|put)\b[^.!?]*\b(?:reminders?|alarms?|timers?|lists?|to-?dos?|notes?|calendar)\b|\b(?:reminder|alarm|timer|note|task) (?:has been|have been|is|was) (?:now )?(?:set|added|saved|deleted|created|removed|cancell?ed)\b/i;
 export const falseClaim = (t: string): boolean => CLAIM.test(t.replace(/[’‘]/g, "'"));
 
 export class ReplyShaper {
@@ -18,7 +18,7 @@ export class ReplyShaper {
   constructor(most: number, said: string, before = '') { this.most = most; this.seen = [said, ...(before.match(/[^.!?]+[.!?]*/g) ?? [])].map((t) => wordsIn(t).join(' ')).filter((t) => t.split(' ').length > 2); }
   /** Returns the sentence as it may be shown, or null when it should be left out. */
   take(sentence: string): string | null {
-    if (this.done) return null; const s = sentence.replace(ROLE, '').replace(/^["“]+|["”]+$/g, '').trim(), w = wordsIn(s); if (!w.length) return null;
+    if (this.done) return null; const s = quotes(sentence.replace(ROLE, '').trim()), w = wordsIn(s); if (!w.length) return null;
     if (BROKEN.test(s.replace(/[’‘]/g, "'")) || EMPTY.test(s.replace(/[’‘]/g, "'")) || falseClaim(s) || this.seen.some((x) => same(x, w))) return null;
     const letters = s.match(/\p{L}/gu) ?? []; if (letters.length > 6 && letters.filter((c) => /\p{Script=Latin}/u.test(c)).length < letters.length * 0.5) return null;
     // One question at a time. A second one makes a learner wonder which to answer.
@@ -33,6 +33,8 @@ export class ReplyShaper {
     const fit = TOLD.test(said) ? FOLLOW_STORY : FOLLOW, q = fit[turn % fit.length]!; this.asked = true; this.kept.push(q); return q;
   }
 }
+/** Whole quotes stay. One that was cut in half by the end of a sentence is closed, or taken away when it stands alone. */
+const quotes = (t: string): string => { const inside = t.replace(/^["“]+/, ''), n = (s: string) => (s.match(/["“”]/g) ?? []).length; if (n(t) % 2 === 0) return t === inside || /^["“][^"“”]*["”]$/.test(t) ? t.replace(/^["“]([^"“”]*)["”]$/, '$1') : t; return n(inside) % 2 === 0 ? inside : /["”]$/.test(inside) && n(inside) === 1 ? inside.replace(/["”]$/, '') : `${inside}"`; };
 /** Nearly the same words, in any order. */
 function same(a: string, b: string[]): boolean { const x = new Set(a.split(' ')), y = new Set(b); if (x.size < 3 || y.size < 3) return a === b.join(' '); let both = 0; for (const w of y) if (x.has(w)) both++; return both / Math.max(x.size, y.size) > 0.85; }
 

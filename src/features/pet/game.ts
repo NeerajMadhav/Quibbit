@@ -15,13 +15,15 @@ export interface Move { mood: PetMood; x: number; facing?: 1 | -1; moving: boole
 /** In otter sizes: how far it notices the ball, how high it reaches standing, how high it can jump, and how near is close enough. */
 const NOTICE = 7, REACH = 0.92, JUMP = 2.6, CLOSE = 0.42;
 /** It plays this long without a catch before it needs a breath, and rests this long. */
-const STAMINA = 22, PANT = 6;
+const STAMINA = 22, PANT = 3;
 const RUN = 330, WALK = 95, EFFORT = 900;
 
 export class BallGame {
   /** It has the ball in its paws. */ holding = false; private left = 0; private pace = 0; private tired = 0; private pant = 0; private wait = 0; private was = false; private hovered = 0;
   /** How much longer it goes for a ball that was let go. */ private keen = 0; private mine = false; private missed = false; private throwing: { vx: number; vy: number } | null = null;
 
+  /** It has the ball or is after it. */
+  get on(): boolean { return this.holding || this.keen > 0; }
   /** It would like to play by itself, so it gets the ball and brings you into the game. */
   want(): void { this.keen = 12; this.mine = false; this.missed = false; }
   /** Something more important came up. The ball falls where it is. */

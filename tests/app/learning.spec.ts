@@ -74,3 +74,36 @@ test('to-dos, reminders, history and practice words can be changed, deleted and 
   await go('Progress'); const words = panel.locator('section').filter({ has: panel.getByRole('heading', { name: 'Coming back for practice' }) }).last(); await words.getByRole('button', { name: 'Add', exact: true }).click(); await words.getByLabel('Word, or a sentence with a mistake').fill('to postpone'); await words.getByLabel('Meaning, or the correct sentence').fill('to move to later'); await words.getByRole('button', { name: 'Save' }).click(); await expect(words.getByText('to postpone')).toBeVisible();
   await words.getByRole('button', { name: 'Edit: to postpone' }).click(); await words.getByLabel('Word, or a sentence with a mistake').fill('to put off'); await words.getByRole('button', { name: 'Save' }).click(); await words.getByRole('button', { name: 'Delete: to put off' }).click(); await expect(words.getByText('to put off')).toHaveCount(0); await undo(); await expect(words.getByText('to put off')).toBeVisible(); await panel.getByRole('button', { name: 'See it in Settings' }).click(); await expect(panel.getByRole('heading', { name: 'What I’ve learned about you' })).toBeVisible(); await r.app.close();
 });
+
+test('the otter and the ball can be picked up while they move, talk or remind, and held as long as you like', async () => {
+  test.setTimeout(90_000); const r = await launch(), { pet, ball, call } = r, cursor = (x: number, y: number) => r.app.evaluate(({ screen }, c) => { screen.getCursorScreenPoint = () => ({ x: c[0]!, y: c[1]! }); }, [Math.round(x), Math.round(y)]);
+  /** Presses the middle of the otter where it is right now, without moving the mouse first, then lifts it. */
+  const lift = async (why: string) => {
+    const p = await places(r); await cursor(p.pet.x, p.pet.y - 45); await pet.waitForTimeout(80); const now = await places(r); await cursor(now.pet.x, now.pet.y - 45);
+    await pet.evaluate(() => { const c = document.querySelector('#otter')!, b = c.getBoundingClientRect(); c.setPointerCapture = () => {}; c.dispatchEvent(new PointerEvent('pointerdown', { button: 0, pointerId: 1, bubbles: true, clientX: b.x + b.width / 2, clientY: b.y + b.height * 0.6 })); });
+    await pet.waitForTimeout(150); const still = await places(r); await pet.waitForTimeout(250); expect(Math.abs((await places(r)).pet.x - still.pet.x), `${why}: runs out of the hand`).toBeLessThan(3);
+    const to = (still.left + still.right) / 2; await cursor(to, still.floor - 400); await expect.poll(() => mood(r), { message: why, timeout: 4000 }).toBe('drag'); await pet.waitForTimeout(900); const up = await places(r); expect(Math.abs(up.pet.x - to), why).toBeLessThan(60); expect(up.floor - up.pet.y, why).toBeGreaterThan(200);
+    await pet.evaluate(() => document.querySelector('#otter')!.dispatchEvent(new PointerEvent('pointerup', { button: 0, pointerId: 1, bubbles: true }))); await expect.poll(async () => { const q = await places(r); return q.floor - q.pet.y; }, { timeout: 6000 }).toBeLessThan(3);
+  };
+  await call('chat.send', { text: 'run' }); await expect.poll(() => mood(r), { timeout: 8000, intervals: [50] }).toBe('run'); await lift('running');
+  await call('chat.send', { text: 'go to sleep' }); await expect.poll(() => mood(r), { timeout: 8000 }).toBe('sleep'); await lift('sleeping');
+  // It moves under a pointer that lies still. The window has to notice that by itself.
+  await call('chat.send', { text: 'dance' }); await call('settings.update', { quiet: true }); await lift('quiet'); await call('settings.update', { quiet: false });
+  await call('reminders.save', { message: 'Test', dueAt: Date.now() + 1500, repeat: 'none' }).catch(() => call('chat.send', { text: 'remind me in 2 seconds to test' })); await expect.poll(() => mood(r), { timeout: 60_000 }).toBe('alert'); await lift('reminding');
+  await ball.locator('#ball').click(); await expect.poll(async () => (await call('voice.state')).state, { timeout: 15_000 }).toBe('listening'); const b = (await ball.locator('#ball').boundingBox())!, at = await places(r); await cursor(at.ball.x, at.ball.y - 10); await ball.mouse.move(b.x + b.width / 2, b.y + b.height - 8); await ball.mouse.down(); await pet.waitForTimeout(100); await cursor(at.left + 300, at.floor - 300); await pet.waitForTimeout(500);
+  const held = await places(r); expect(Math.abs(held.ball.x - at.left - 300)).toBeLessThan(8); await ball.mouse.up(); expect((await call('voice.state')).state).toBe('listening'); await r.app.close();
+});
+
+test('notices that it moved under a hand that lies still, so a press picks it up', async () => {
+  const r = await launch(), { pet, call } = r; await r.app.evaluate(({ BrowserWindow, screen }) => { const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('/pet/'))!; (globalThis as any).catchable = 0; const set = w.setIgnoreMouseEvents.bind(w); w.setIgnoreMouseEvents = (on: boolean, o?: any) => { if (!on) (globalThis as any).catchable++; set(on, o); }; screen.getCursorScreenPoint = () => { const b = w.getBounds(); return { x: b.x + b.width / 2, y: b.y + b.height - 45 }; }; });
+  await call('chat.send', { text: 'run' }); await expect.poll(() => r.app.evaluate(() => (globalThis as any).catchable), { timeout: 10_000 }).toBeGreaterThan(0); 
+  // The right-click menu answers its window without an error. Electron's own popup gives back a window, which cannot be sent.
+  await r.app.evaluate(({ Menu, BrowserWindow }) => { Menu.prototype.popup = () => ({ browserWindow: BrowserWindow.getAllWindows()[0] }) as any; }); expect(await pet.evaluate(() => (window as any).quibbit.call('pet.menu').catch((e: Error) => e.message))).toMatchObject({ ok: true }); await r.app.close();
+});
+
+test('plays in quiet mode when you hold the ball near it, and is quiet again afterwards', async () => {
+  const r = await launch({ settings: { quiet: true } }), { ball, pet } = r, cursor = (x: number, y: number) => r.app.evaluate(({ screen }, c) => { screen.getCursorScreenPoint = () => ({ x: c[0]!, y: c[1]! }); }, [Math.round(x), Math.round(y)]);
+  await expect.poll(() => mood(r), { timeout: 10_000 }).toBe('sit'); const from = await places(r); await cursor(from.ball.x, from.ball.y - 10); const b = (await ball.locator('#ball').boundingBox())!; await ball.mouse.move(b.x + b.width / 2, b.y + b.height - 8); await ball.mouse.down(); await pet.waitForTimeout(100);
+  const to = from.pet.x + (from.pet.x > (from.left + from.right) / 2 ? -300 : 300); await cursor(to, from.floor - 45); await expect.poll(async () => Math.abs((await places(r)).pet.x - to), { timeout: 10_000 }).toBeLessThan(90); await expect.poll(() => mood(r), { timeout: 5000 }).toBe('reach');
+  await ball.mouse.up(); await cursor(from.left + 5, 5); await expect.poll(() => mood(r), { timeout: 30_000 }).toMatch(/^(?:sit|sleep)$/); await r.app.close();
+});

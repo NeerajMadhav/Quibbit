@@ -1,12 +1,13 @@
 /** The character's window: animation, speech bubble, buttons, dragging and sound. It decides nothing by itself. */
 import { call, on } from '../shared/bridge.ts';
 import { blinking, paint } from '../shared/paint.ts';
+import { LASTS } from '../shared/effects.ts';
 import { besides, SNOW } from '../shared/otter.ts';
 import { calmly } from '../../shared/looks.ts';
 import { ROPE, SIZE } from '../../shared/body.ts';
 import { Swing } from './swing.ts';
 import type { BubbleButton, PetMood, Side, VoiceState } from '../../shared/types.ts';
-import { chirp, connectAudio, loudness, setVolume } from './audio.ts';
+import { chirp, connectAudio, loudness, setVolume, tune } from './audio.ts';
 
 const get = <T extends HTMLElement>(id: string) => document.querySelector<T>(`#${id}`)!;
 const canvas = get<HTMLCanvasElement>('otter'), bubble = get('bubble'), tools = get('tools'), form = get<HTMLFormElement>('compose'), input = get<HTMLInputElement>('message'), vine = get('vine'), body = get('body'), talk = get<HTMLButtonElement>('talk');
@@ -18,7 +19,7 @@ let side: Side = 'floor', scale = 2, lastDraw = 0;
 let shown: { mood: PetMood; side: Side } = { mood, side }, hidden = 0;
 const swinging = new Swing(); let rope = 0, lean = 0, squash = 0, spring = 0, airborne = false;
 /** Everything stays upright, because down is down. Only peeking in from the top, it hangs its head down. */
-const HOLD = 7; /** When it last kicked the ball, so the foot moves together with the ball. */ let kicked = -9; /** When this mood began, and when a snowman was left half finished. */ let began = 0, left = -9; /** What it wears, and what it plays with. */ let wear: string[] = [], thing: string | null = null;
+const HOLD = 7; /** When it last kicked the ball, so the foot moves together with the ball. */ let kicked = -9; /** When this mood began, and when a snowman was left half finished. */ let began = 0, left = -9; /** What it wears, and what it plays with. */ let wear: string[] = [], thing: string | null = null; /** What flies up now, and since when. */ let effect = { name: '', at: -9 };
 
 /** How full its lungs are while breathing along: a smooth way from one amount to the next. */
 let lungs = { from: 0, to: 0, at: 0, seconds: 1 }, resting = false, paused = false;
@@ -35,7 +36,7 @@ function draw(): void {
   if (peeking !== was && !calm && mood !== 'drag') { hidden = Math.min(1, hidden + step * 6); if (hidden >= 1) shown = { mood, side }; } else { shown = { mood, side }; hidden = calm ? 0 : Math.max(0, hidden - step * 6); }
   const m = shown.mood, at = shown.side, wall = at === 'left' || at === 'right', peek = m === 'peek' && at !== 'floor';
   const flip = wall ? at === 'right' : facing < 0;
-  pixels = paint(canvas, m, { wear: calm ? calmly(wear) : wear, thing, heap: calm ? 0 : Math.max(0, 1 - (now - left) / 0.7), time: m === 'snow' ? (calm ? SNOW.admire + 0.5 : now - began) : m === 'play' ? (calm ? 2.6 : now - began) : m === 'ball' && !calm ? 0.5 + Math.min(0.69, now - kicked - 0.5) : t, flip, blink: !calm && blinking(now), mouth: m === 'breathe' ? full(now) : loudness() }, at);
+  pixels = paint(canvas, m, { wear: calm ? calmly(wear) : wear, thing, heap: calm ? 0 : Math.max(0, 1 - (now - left) / 0.7), time: m === 'snow' ? (calm ? SNOW.admire + 0.5 : now - began) : m === 'play' ? (calm ? 2.6 : now - began) : m === 'ball' && !calm ? 0.5 + Math.min(0.69, now - kicked - 0.5) : t, flip, blink: !calm && blinking(now), mouth: m === 'breathe' ? full(now) : loudness() }, at, !calm && now - effect.at < LASTS ? { name: effect.name, t: now - effect.at } : null);
   pose = new DOMMatrix(); if (hidden) pose = pose.translate(at === 'left' ? -hidden * half * 2 : at === 'right' ? hidden * half * 2 : 0, at === 'top' ? -hidden * half * 2 : 0);
   // On a wall it moves close, so its paws touch the edge of the screen.
   lean = calm ? (wall && !peek ? (at === 'left' ? -HOLD : HOLD) : 0) : near(lean, wall && !peek ? (at === 'left' ? -HOLD : HOLD) : 0, 0.3); if (lean) pose = pose.translate(lean * scale, 0);
@@ -50,7 +51,7 @@ function draw(): void {
   if (peek && at === 'top') pose = pose.rotate(180); if (flip) pose = pose.scale(-1, 1);
   canvas.style.transform = pose.isIdentity ? '' : pose.toString();
   const smooth = m === 'swing' || m === 'drag' || rope > 0 || hidden > 0 || squash !== 0 || (wall && !peek ? Math.abs(lean) !== HOLD : lean !== 0);
-  setTimeout(draw, calm && m !== 'talk' ? 500 : smooth && !calm ? 33 : LIVELY.has(m) || m === 'breathe' ? 66 : m === 'sleep' ? 320 : 160);
+  setTimeout(draw, calm && m !== 'talk' ? 500 : now - effect.at < LASTS && !calm ? 40 : smooth && !calm ? 33 : LIVELY.has(m) || m === 'breathe' ? 66 : m === 'sleep' ? 320 : 160);
 }
 
 on('pet.mood', (m) => {
@@ -62,7 +63,7 @@ on('pet.mood', (m) => {
 on('pet.kick', () => { kicked = performance.now() / 1000; });
 on('pet.place', ({ x, below }) => { body.style.left = `${x}px`; document.body.classList.toggle('below', below); });
 on('pet.config', ({ scale: k, name }) => { scale = k; canvas.style.width = canvas.style.height = `${SIZE * k}px`; canvas.ariaLabel = `${name} the otter`; input.placeholder = `Type to ${name}`; void call('settings.get').then((s) => setVolume(s.volume)); });
-on('audio.chirp', chirp);
+on('audio.chirp', chirp); on('pet.effect', ({ name, sound }) => { effect = { name, at: performance.now() / 1000 }; if (sound) tune(name); });
 on('voice.state', (v) => { voice = v.state; label(); });
 function label(): void { const live = voice !== 'off'; talk.textContent = live ? 'Stop' : 'Talk'; talk.className = live ? 'stop' : 'main'; }
 
@@ -91,12 +92,15 @@ input.addEventListener('pointerdown', () => void call('pet.compose', { on: true 
 form.addEventListener('submit', (e) => { e.preventDefault(); const text = input.value.trim(); if (!text) return; input.value = ''; void call('chat.send', { text }).catch((e) => { failed(e); input.value ||= text; }); });
 
 /** Only the otter's own pixels, its bubble and its buttons react to the mouse. Clicks anywhere else reach the desktop. */
-function touching(e: MouseEvent): boolean {
-  const target = e.target as Node; if (holding || [bubble, tools, form].some((x) => !x.hidden && x.contains(target))) return true;
-  const w = canvas.clientWidth, left = body.offsetLeft + canvas.offsetLeft, top = body.offsetTop + canvas.offsetTop, p = pose.inverse().transformPoint(new DOMPoint(e.clientX - left - w / 2, e.clientY - top - w / 2)), x = Math.floor((p.x / w + 0.5) * SIZE), y = Math.floor((p.y / w + 0.5) * SIZE);
-  return x >= 0 && y >= 0 && x < SIZE && y < SIZE && pixels[y * SIZE + x] !== 0;
+function touching({ target, clientX, clientY }: { target: EventTarget | null; clientX: number; clientY: number }): boolean {
+  if (holding || [bubble, tools, form].some((x) => !x.hidden && x.contains(target as Node | null))) return true;
+  const w = canvas.clientWidth, left = body.offsetLeft + canvas.offsetLeft, top = body.offsetTop + canvas.offsetTop, p = pose.inverse().transformPoint(new DOMPoint(clientX - left - w / 2, clientY - top - w / 2)), x = Math.floor((p.x / w + 0.5) * SIZE), y = Math.floor((p.y / w + 0.5) * SIZE);
+  // A little room around it, because a running otter is hard to hit exactly.
+  return [-2, 0, 2].some((dx) => [-2, 0, 2].some((dy) => { const px = x + dx, py = y + dy; return px >= 0 && py >= 0 && px < SIZE && py < SIZE && pixels[py * SIZE + px] !== 0; }));
 }
 const setOver = (now: boolean) => { if (now !== over) { over = now; void call('pet.hover', { over: now }); } };
+// When the otter moves under a hand that lies still, the system reports nothing. Then a press would go to the desktop, and it could not be picked up.
+on('pet.pointer', ({ x, y }) => setOver(touching({ target: document.elementFromPoint(x, y), clientX: x, clientY: y })));
 /** Moving back and forth over it without pressing is a stroke. */
 let turns = 0, way = 0, since = 0;
 addEventListener('mousemove', (e) => {
@@ -106,6 +110,6 @@ addEventListener('mousemove', (e) => {
 document.addEventListener('mouseleave', () => { if (!holding) setOver(false); });
 canvas.addEventListener('pointerdown', (e) => { if (e.button !== 0 || !touching(e)) return; holding = true; canvas.setPointerCapture(e.pointerId); void call('pet.drag', { phase: 'start' }); });
 const release = () => { if (holding) { holding = false; void call('pet.drag', { phase: 'end' }); } };
-canvas.addEventListener('pointerup', release); canvas.addEventListener('pointercancel', release); canvas.addEventListener('contextmenu', (e) => { e.preventDefault(); void call('pet.menu'); });
+canvas.addEventListener('pointerup', release); canvas.addEventListener('pointercancel', release); canvas.addEventListener('lostpointercapture', release); canvas.addEventListener('contextmenu', (e) => { e.preventDefault(); void call('pet.menu'); });
 
 connectAudio(); label(); draw(); void call('pet.ready'); void call('voice.state').then((v) => { voice = v.state; label(); });

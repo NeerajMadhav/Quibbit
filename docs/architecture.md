@@ -25,6 +25,8 @@ The main process owns all data and decisions. Heavy work runs in helper processe
 
 `conversation/lists.ts` answers requests about saved things (show, tick off, move, remove). `conversation/split.ts` turns one sentence with several times or days into several reminders.
 
+`conversation/plans.ts` hears plans in ordinary talk ("dentist friday 10am") and changes to them ("make it 3"). It only rewrites them as a request that `reminders/parse.ts` reads, so there is one set of time rules. `conversation/todos.ts` cuts what was said into separate to-dos. `ConversationService.organise` uses both and holds the open list. Speech and typing both enter through `chat.send`, so a list can start by voice and go on in the chat. A reminder's note and nudge move and end with it (`ReminderService.keepNote`, `nudgeOf`).
+
 Messages that arrive during an answer wait in line, at most 20. "Stop" and distress never wait.
 
 ## How it remembers
@@ -73,6 +75,9 @@ Helpers start when the person turns to the otter and stop after a rest: `REST_AF
 
 - **A practice topic or lesson:** one entry in `src/features/coach/library.ts`.
 - **A grammar rule:** one line in `src/features/coach/rules.ts`, plus one wrong and one correct sentence in `tests/unit/coach.test.ts`. It must be nearly always right.
+- **Hearing:** `src/speech/level.ts` lifts soft voices for the speech detector only, and pauses while the otter speaks. `mended` in `src/speech/turns.ts` corrects common mishearings in spoken chat, never in practice.
+- **A keyboard shortcut:** `src/shared/keys.ts` says which keys are allowed, `src/main/keys.ts` registers them, and `src/renderer/panel/Keys.tsx` lets people choose. A new one needs a setting, a name in `KeyName` and its action in `src/main/index.ts`.
+- **A sound and effect:** one line in `src/shared/sounds.ts`. `renderer/pet/sounds.ts` plays it and `renderer/shared/effects.ts` draws it, in the thing's own colours. `tests/unit/organise.test.ts` fails when one is missing or used twice.
 - **A reminder to look after yourself:** a rule in `src/features/care/service.ts`, its setting in `contract.ts`, and a test in `tests/unit/care.test.ts`.
 - **An "About you" field:** one entry in `ABOUT_FIELDS` in `src/features/memory/about.ts`.
 - **A mood:** one pose in `src/renderer/shared/otter.ts`, its name in `PetMood`, and when to choose it in `src/features/pet/behaviour.ts`. `npm run icons -- sheet.png` draws every pose on one sheet. Ask first what you would really see from here: `look` turns the head (0 front, 1 partly, 2 from the side), and `AT_WALL` says where it looks on a wall. Draw signs such as "?" with `sign`, so they stay readable when the otter faces left.

@@ -14,27 +14,66 @@ What Quibbit is and does is in [PRODUCT.md](PRODUCT.md). This page is only about
 
 ## 1. Start it for the first time
 
-You need [Node.js](https://nodejs.org) 24 or newer, about 2 GB of free disk space, and 8 GB of memory (16 GB is comfortable). No key, account or settings file is needed.
+You do this once. It takes about 10 minutes, mostly downloading.
 
-Open a terminal in the project folder and run these one at a time.
+**What you need:** about 2 GB of free disk space, 8 GB of memory (16 GB is comfortable), and internet for the setup. No key, account or settings file is needed.
 
+**Step 1. Install Node.js.** Get version 24 or newer from [nodejs.org](https://nodejs.org) and install it with the standard choices. Then open a new terminal and check it. The number must be 24 or higher.
+
+```powershell
+node -v
 ```
+
+**Step 2. Get the project.** With Git, run the line below. Without Git, open [the GitHub page](https://github.com/NeerajMadhav/Quibbit), choose Code, Download ZIP, and unpack it. Put it where it can stay, because the shortcut and the start with your computer point to this folder.
+
+```powershell
+git clone https://github.com/NeerajMadhav/Quibbit.git
+```
+
+**Step 3. Open a terminal in the project folder.** On Windows 11, right-click the folder and choose "Open in Terminal". Or use `cd` with the folder's name.
+
+```powershell
+cd Quibbit
+```
+
+**Step 4. Install what the app needs.**
+
+```powershell
 npm install
 ```
 
-```
+**Step 5. Fetch the speech files.** About 320 MB, once. Skip this if the `models` folder already has `whisper` and `kokoro` in it.
+
+```powershell
 npm run models
 ```
 
-This fetches the speech files, about 320 MB, once. If the `models` folder already has `whisper` and `kokoro` in it, you can skip it.
+**Step 6. Start it.**
 
-```
+```powershell
 npm start
 ```
 
-The otter appears at the bottom of your screen, and a short welcome page opens.
+The otter appears at the bottom of your screen, a short welcome page opens, and a Quibbit shortcut appears on your desktop. You do not have to make it: every start checks, and adds it when it is missing. On a Mac, the shortcut comes only with the installed app.
 
 If you have an installer from a Releases page instead, open it and skip all of the above.
+
+### Always there, day and night
+
+Quibbit runs all the time, and starts by itself when you sign in. It rests only while the computer is asleep, locked or off, and is back when you unlock it. You can always reach it by the otter, the ball, `Ctrl+Shift+N`, the desktop shortcut, or its icon near the clock.
+
+### Start, close and restart it later
+
+| You want to | Do this |
+|---|---|
+| Start it | Tap the Quibbit shortcut on the desktop. It also starts by itself when you sign in |
+| Bring it to the front | Tap the shortcut again. It never runs twice |
+| Close it completely | Right-click the otter, then Quit |
+| Restart it | Quit, then tap the shortcut |
+| Start it after changing or updating the code | Quit, then run `npm start` in the project folder. The shortcut opens the last version that was built, so only `npm start` brings in changes |
+| Get a newer version | Quit, then run `git pull`, `npm install` and `npm start`, one at a time |
+
+Closing the terminal in which you ran `npm start` can close the otter too. Started from the shortcut, it needs no terminal.
 
 ## 2. The first five minutes
 
@@ -45,6 +84,8 @@ If you have an installer from a Releases page instead, open it and skip all of t
 3. Finish the page. Everything else is optional.
 4. **Click the grey ball** on the floor. It turns red, the microphone is on, and the otter comes over to listen. Say "Remind me in ten minutes to stretch". Click the ball again to turn the microphone off. The system may ask for microphone permission the first time.
 5. **Tap the otter** to see Talk, Type and Open. **Drag** it, throw it, or stroke it with the pointer. **Right-click** it for the menu.
+6. **Pick up the otter or the ball whenever you like**, also while it runs, climbs, sleeps, talks or reminds you. Press, carry, and let go. **Hold the ball near the otter** and it plays, at any hour, also in quiet mode, in a focus session, or when it was asleep. It makes no sound then.
+7. **Call it** with "Come here", or by clicking the ball. Usually it runs over. Now and then it says no, more often when it is tired or was poked a lot. It still listens, and you can carry it. Call again and it comes.
 
 ![Grey ball: microphone off](docs/images/ball-off.png) ![Red ball: microphone on](docs/images/ball-on.png)
 
@@ -52,9 +93,18 @@ From now on it comes back by itself when you sign in to your computer. Keep the 
 
 **Turn it off:** right-click the otter, then Quit.
 
+**Open it from the desktop:** the first start puts a Quibbit shortcut on your desktop. One tap starts it with its window. If it already runs, the tap brings it to the front. When you close that window, it asks whether to close completely or to keep the otter. Reminders ring only while it runs, and missed ones are shown when it comes back. Change both under Settings, Otter.
+
 ## 3. Every day
 
-`Ctrl+Shift+Space` (`Cmd+Shift+Space` on a Mac) turns the microphone on or off from any app. You can say or type all of these.
+Two keyboard shortcuts work in every app (on a Mac, use `Cmd` instead of `Ctrl`):
+
+- `Ctrl+Shift+N` opens Quibbit, ready to type. Press it again to put the window away.
+- `Ctrl+Shift+Space` turns the microphone on or off.
+
+Change or turn off both under Settings, Otter, Keyboard shortcuts: click one and press the keys you want. While Quibbit runs, its shortcut wins over the same keys in other programs. `Ctrl+Shift+N` is also a private window in Chrome and Edge, and a new folder in File Explorer, so choose other keys if you use those.
+
+ You can say or type all of these.
 
 | You want to | Say or type |
 |---|---|
@@ -62,6 +112,10 @@ From now on it comes back by itself when you sign in to your computer. Keep the 
 | Do several things | "Remind me at 5 to call mum, and add milk, eggs and tea to my list" |
 | Use several times or days | "Remind me at 8 am and 8 pm to take pills", "Remind me every Monday and Wednesday at 7 am to run", "Remind me every month on the 1st at 9 to pay rent" |
 | Set a timer | "Set a timer for 10 minutes" |
+| Just mention a plan | "I have a meeting at 2 tomorrow", "Dentist friday 10am", "We're having dinner on saturday at 7". It saves the reminder and tells you |
+| Change a plan | "The dentist got moved to 11", "The dentist is cancelled". Right after setting one, "Make it 3" works too |
+| Make a list bit by bit | "I need to create a to-do list". Then talk or type, in any mix, until you say "that's all" |
+| Say it all at once | "Today I need to do laundry, clean the kitchen and pay rent", "Todo buy stamps" |
 | Hear what is saved | "What are my reminders?", "What's on my list?", "Show my notes" |
 | Tick off or change | "Mark milk as done", "Change the dentist reminder to 6 PM" |
 | Remove something | "Cancel the reminder about mum", "Remove milk from my list". It asks first |
@@ -108,9 +162,12 @@ Open them from the otter's right-click menu. They are in five groups: **Otter**,
 | Size | Small, medium, large | Medium |
 | Where it walks | All four sides, only the bottom | All four sides |
 | Starts a chat by itself | Never, at most 2 or 5 times a day | At most 2 |
-| Quiet mode | Sits still and silent. Reminders still show | Off |
+| Quiet mode | Sits still and silent. Reminders still show, and it still plays when you hold the ball near it | Off |
 | Look | Normal, or one of six: Winter, Spring, Summer, Rainy, Autumn, Celebration. Each has 25 things, and you choose which ones it uses. "Follow the season" changes the look with the date and the place where you live | Normal |
-| Small sounds | Squeaks when you tap it | On |
+| Small sounds | Every thing, trick and saved item has its own sound. The otter never makes one just to get attention | On |
+| Keyboard shortcuts | Open Quibbit, and the microphone on or off, from any app | `Ctrl+Shift+N`, `Ctrl+Shift+Space` |
+| Shortcut on the desktop | Opens Quibbit with one tap | On |
+| Closing the window opened from the shortcut | Asks, keeps the otter, or closes everything | Asks |
 | Always ready to talk | Keeps voice and AI loaded, about 1 GB | Off |
 | Come back by itself when the computer starts | On, off | On |
 | **Drink water** | Off, or every 30 to 120 minutes | Every hour, 8 glasses |
@@ -214,13 +271,17 @@ How the code is organised, and how to add things, is in [docs/architecture.md](d
 |---|---|
 | The ball is in the way, or far off | Drag it somewhere else, or throw it. The ball always stays on top, so you can take it even from under a sleeping otter. Hold it near a sleeping otter and it wakes up to play. If the otter keeps running after it, set "How active" to Calm in Settings. You can also tap the otter and press Talk |
 | The ball does not turn red | Allow the microphone in your system's privacy settings, then pick it under Settings, Voice |
-| "I didn't catch that" again and again | Move closer to the microphone, or type. It understands spoken English only |
+| "I didn't catch that" again and again | Turn off a loud fan, TV or music, because noise is what it mishears most. Check under Settings, Voice that the right microphone is chosen; a headset is best. Soft and fast speech are fine. It understands spoken English only |
 | It writes but does not speak | Turn on "Speak replies" and turn off Quiet mode |
 | Answers start slowly | Choose "Computer's voice", plug in the charger, or turn on "Always ready to talk" |
 | "AI not ready" | Choose or download a model in Settings |
 | It says wrong things | Use a bigger local model or an online one |
 | The otter is gone | Click its icon near the clock, or start Quibbit again. Starting twice only brings it back |
 | It is in the way | Drag it elsewhere, or say "I'm in a meeting" |
+| `npm` or `node` is not recognised | Install Node.js (part 1, step 1), then open a new terminal |
+| PowerShell says running scripts is disabled | Type `npm.cmd` instead of `npm`, for example `npm.cmd start` |
+| I changed something, but it looks the same | The old copy still runs. Right-click the otter, Quit, then `npm start` |
+| The shortcut is missing or opens nothing | Quit, run `npm start` once in the project folder. If you moved the folder, delete the old shortcut first |
 | It did not come back after a restart | The project folder was moved, or the setting is off. Run `npm start` once |
 | Windows blocks `Quibbit.exe` or the installer | It is not signed, and work laptops often block unknown programs. Ask whoever manages the laptop. `npm start` does not need the installer |
 | You want to go back to earlier data | Settings, Data and help, Restore an automatic backup |

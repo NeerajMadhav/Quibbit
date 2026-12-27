@@ -4,7 +4,7 @@
  */
 import type { Db, Row } from '../../storage/database.ts';
 import type { Reminder, Repeat } from '../../shared/types.ts';
-import { nextRepeat } from './parse.ts';
+import { nextRepeat, noteText } from './parse.ts';
 
 const toReminder = (r: Row): Reminder => ({ id: r.id, message: r.message, dueAt: r.due_at, repeat: r.repeat, state: r.state, noteId: r.note_id });
 /** Re-checking at least this often catches sleep, clock changes and time-zone travel. */
@@ -25,15 +25,18 @@ export class ReminderService {
     // Changing only the words of a monthly reminder keeps the day it really belongs to.
     if (id) { const was = this.get(id); if (day && was.repeat === 'monthly' && was.dueAt === input.dueAt) day = this.day(id) ?? day; this.db.prepare("UPDATE reminders SET message=?, due_at=?, repeat=?, time_zone=?, day=?, state='scheduled' WHERE id=?").run(input.message, input.dueAt, input.repeat, zone, day, id); }
     else id = Number(this.db.prepare("INSERT INTO reminders (message, due_at, time_zone, repeat, state, note_id, day) VALUES (?,?,?,?,'scheduled',?,?)").run(input.message, input.dueAt, zone, input.repeat, input.noteId ?? null, day).lastInsertRowid);
-    this.schedule();
-    return this.get(id);
+    const saved = this.get(id); this.keepNote(saved, false); this.schedule(); return saved;
   }
+  /** The note made together with a reminder tells its time, so it changes with it. A note someone has written in is left alone. */
+  private keepNote(r: Reminder, cancelled: boolean): void { if (r.noteId) this.db.prepare("UPDATE notes SET title=?, text=? WHERE id=? AND (text LIKE 'Reminder for %' OR text LIKE 'Cancelled reminder for %')").run(r.message, cancelled ? noteText(r.dueAt, r.repeat).replace('Reminder', 'Cancelled reminder') : noteText(r.dueAt, r.repeat), r.noteId); }
+  /** The nudge ten minutes before something belongs to it, so both move and go together. */
+  nudgeOf(r: Reminder): Reminder | undefined { return this.list().find((x) => x.id !== r.id && x.message.startsWith(`${r.message} (in `)); }
 
   private day(id: number): number | undefined { return ((this.db.prepare('SELECT day FROM reminders WHERE id=?').get(id) as Row | undefined)?.day as number | null) ?? undefined; }
 
   act(id: number, action: 'done' | 'snooze' | 'later' | 'cancel'): void {
     const r = this.get(id), now = this.now();
-    if (action === 'cancel') this.db.prepare("UPDATE reminders SET state='cancelled' WHERE id=?").run(id);
+    if (action === 'cancel') { this.db.prepare("UPDATE reminders SET state='cancelled' WHERE id=?").run(id); this.keepNote(r, true); }
     else if (action === 'done') {
       if (r.repeat === 'none') this.db.prepare("UPDATE reminders SET state='done' WHERE id=?").run(id);
       else this.db.prepare("UPDATE reminders SET state='scheduled', due_at=? WHERE id=?").run(nextRepeat(r.dueAt, r.repeat, now, this.day(id)), id);
@@ -49,7 +52,7 @@ export class ReminderService {
   }
 
   /** Brings a cancelled or changed one back. If its time has passed meanwhile, it is shown at once. */
-  restore(r: Reminder): void { this.db.prepare("UPDATE reminders SET state='scheduled', message=?, due_at=? WHERE id=?").run(r.message, r.dueAt, r.id); this.schedule(); }
+  restore(r: Reminder): void { this.db.prepare("UPDATE reminders SET state='scheduled', message=?, due_at=? WHERE id=?").run(r.message, r.dueAt, r.id); this.keepNote(r, false); this.schedule(); }
 
   start(): void { this.check(true); }
   stop(): void { if (this.timer) clearTimeout(this.timer); this.timer = null; }

@@ -3,6 +3,7 @@
  * Only splits when at least two parts are clearly requests by themselves. Otherwise the sentence stays whole.
  */
 import { parseRequest, spokenTimes, type ParsedRequest } from '../reminders/parse.ts';
+import { itemsIn } from './todos.ts';
 
 const START = "(?:remind me|set (?:me )?(?:up )?(?:an?|the|another) (?:reminder|alarm)|wake me|(?:add|put) (?!me\\b)|(?:take|make|write|save|create) (?:me )?an?(?:other)? (?:quick )?(?:note|reminder|to-?do|task)|note (?:down|that)|write (?:this |that )?down)";
 const CUT = new RegExp(`(?:\\s*[,.;!?]+\\s*|\\s+)(?:(?:and|then|also|plus|please|after that|oh)\\b[\\s,]*)*(?=${START})`, 'gi');
@@ -38,8 +39,8 @@ function timed(text: string, now: number): ParsedRequest[] {
   const list = all as Extract<ParsedRequest, { message: string }>[], words = list.find((r) => r.message !== 'Reminder')?.message ?? 'Reminder', verb = /^(?:Call|Text|Email|Phone|Message|Meet|Pay|Visit|Ask) /.exec(list[0]!.message)?.[0];
   return list.map((r, i) => (r.message === 'Reminder' ? { ...r, message: words } : i && verb && !OWN.test(groups[i]!) && /^(?:mum|mom|dad|mother|father|grandma|grandpa|[A-Z][a-z]+)\s+(?:at|by|in|on)\b/.test(groups[i]!) ? { ...r, message: verb + (/^[a-z]/.test(groups[i]!) ? r.message[0]!.toLowerCase() + r.message.slice(1) : r.message) } : r));
 }
-/** "Add milk, eggs and bread" is three things. Without a comma it stays one, because "fish and chips" is one thing. */
+/** "Add milk, eggs and bread" is three things, and "fish and chips" is one. */
 function items(r: ParsedRequest): ParsedRequest[] {
-  if (r.kind !== 'todo' || !r.text.includes(',')) return [r]; const list = r.text.split(/\s*,\s*(?:and\s+)?|\s+and\s+/).map((t) => t.trim()).filter(Boolean);
-  return list.length > 1 && list.every((t) => t.split(/\s+/).length <= 5) ? list.map((t) => ({ kind: 'todo', text: t[0]!.toUpperCase() + t.slice(1) })) : [r];
+  if (r.kind !== 'todo') return [r]; const list = itemsIn(r.text);
+  return list.length > 1 && list.every((t) => t.split(/\s+/).length <= 7) ? list.map((text) => ({ kind: 'todo', text })) : list.length === 1 ? [{ kind: 'todo', text: list[0]! }] : [r];
 }

@@ -9,21 +9,25 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { OTTER, OTTER_VOICE } from '../shared/body.ts';
 import { Phonemizer, parseLexicon } from './phonemes.ts';
+import { Leveler } from './level.ts';
 import { clarity, looksUnfinished, tidyTranscript } from './turns.ts';
 
 const port = process.parentPort, [role, models] = process.argv.slice(2) as [string, string];
 const sherpa = createRequire(__filename)('sherpa-onnx-node');
 const send = (m: Record<string, unknown>) => port.postMessage(m);
-const RATE = 16_000, WINDOW = 512;
+const RATE = 16_000, WINDOW = 512, LEAD = 0.6 * RATE;
+/** Silence after the words. The recogniser writes only a few words per second of sound, so fast speech lost its end without it. */
+const TAIL = 1.5 * RATE;
 
 function listen(): void {
   const w = join(models, 'whisper', 'sherpa-onnx-whisper-base.en');
   const recognizer = new sherpa.OfflineRecognizer({ featConfig: { sampleRate: RATE, featureDim: 80 }, modelConfig: { whisper: { encoder: join(w, 'base.en-encoder.int8.onnx'), decoder: join(w, 'base.en-decoder.int8.onnx'), language: 'en', task: 'transcribe' }, tokens: join(w, 'base.en-tokens.txt'), numThreads: 4, provider: 'cpu' } });
-  const newVad = () => new sherpa.Vad({ sileroVad: { model: join(models, 'silero_vad.onnx'), threshold: 0.5, minSilenceDuration: 0.25, minSpeechDuration: 0.12, windowSize: WINDOW, maxSpeechDuration: 25 }, sampleRate: RATE, numThreads: 1, provider: 'cpu' }, 60);
+  const newVad = () => new sherpa.Vad({ sileroVad: { model: join(models, 'silero_vad.onnx'), threshold: 0.35, minSilenceDuration: 0.25, minSpeechDuration: 0.12, windowSize: WINDOW, maxSpeechDuration: 25 }, sampleRate: RATE, numThreads: 1, provider: 'cpu' }, 60);
 
-  let vad = newVad(), mode: 'conversation' | 'manual' | 'off' = 'off', pending = new Float32Array(0), audio: Float32Array[] = [], kept = 0, dropped = 0, talking = false, quiet = 0, held = false;
+  let vad = newVad(), level = new Leveler(), mode: 'conversation' | 'manual' | 'off' = 'off', pending = new Float32Array(0), audio: Float32Array[] = [], kept = 0, dropped = 0, talking = false, quiet = 0, held = false;
+  /** Quibbit itself is speaking. What is left of its own voice must not be lifted, or it would interrupt itself. */ let aloud = false;
   let segments: { start: number; end: number }[] = [];
-  const reset = () => { vad = newVad(); pending = new Float32Array(0); audio = []; kept = 0; dropped = 0; talking = false; quiet = 0; held = false; segments = []; };
+  const reset = () => { vad = newVad(); level = new Leveler(); pending = new Float32Array(0); audio = []; kept = 0; dropped = 0; talking = false; quiet = 0; held = false; segments = []; };
 
   const decode = (samples: Float32Array): string => { const s = recognizer.createStream(); s.acceptWaveform({ sampleRate: RATE, samples }); recognizer.decode(s); return recognizer.getResult(s).text as string; };
   let loudness = 0;
@@ -36,7 +40,8 @@ function listen(): void {
     for (let i = 0; i < segments.length; i++) {
       const next = segments[i + 1], start = segments[from]!.start;
       if (next && next.end - start < 27 * RATE) continue;
-      const a = Math.max(0, start - dropped - 4800), b = Math.min(all.length, segments[i]!.end - dropped + 4800), part = new Float32Array(b - a + 8000);
+      // The detector notices a soft first word late, so more is taken from before it, but never from the part that was read already.
+      const a = Math.max(0, start - dropped - LEAD, from ? segments[from - 1]!.end - dropped : 0), b = Math.min(all.length, segments[i]!.end - dropped + 4800), part = new Float32Array(b - a + 4000 + TAIL);
       part.set(all.subarray(a, b), 4000); loudness = Math.max(loudness, louder(part)); texts.push(tidyTranscript(decode(part))); from = i + 1;
     }
     return texts.filter(Boolean).join(' ');
@@ -59,11 +64,11 @@ function listen(): void {
     const all = new Float32Array(pending.length + chunk.length); all.set(pending); all.set(chunk, pending.length); let at = 0, peak = 0;
     for (; at + WINDOW <= all.length; at += WINDOW) {
       const win = all.slice(at, at + WINDOW); for (const v of win) peak = Math.max(peak, Math.abs(v));
-      vad.acceptWaveform(win); audio.push(win); kept += WINDOW;
+      vad.acceptWaveform(aloud ? win.map((v) => v * 0.6) : level.lift(win)); audio.push(win); kept += WINDOW;
       const now = vad.isDetected() as boolean;
       if (now !== talking) { talking = now; send({ type: 'speech', on: now }); if (now) held = held && false; }
       collect(); quiet = talking ? 0 : quiet + WINDOW;
-      if (!talking && !segments.length) while (kept > RATE) { dropped += audio[0]!.length; kept -= audio.shift()!.length; }
+      if (!talking && !segments.length) while (kept > 2 * RATE) { dropped += audio[0]!.length; kept -= audio.shift()!.length; }
       if (mode === 'conversation' && segments.length && !talking && quiet === Math.ceil(((held ? 2.4 : 0.85) * RATE) / WINDOW) * WINDOW) finish(false);
       if (mode === 'conversation' && held && !talking && quiet > 2.4 * RATE) finish(true);
       if (kept > 600 * RATE) finish(true);
@@ -73,7 +78,7 @@ function listen(): void {
 
   port.on('message', ({ data: m }) => {
     try {
-      if (m.type === 'start') { mode = m.mode; reset(); } else if (m.type === 'audio') { if (mode !== 'off') feed(m.pcm); } else if (m.type === 'finish') finish(true); else if (m.type === 'stop') { mode = 'off'; reset(); }
+      if (m.type === 'start') { mode = m.mode; aloud = false; reset(); } else if (m.type === 'audio') { if (mode !== 'off') feed(m.pcm); } else if (m.type === 'aloud') aloud = m.on; else if (m.type === 'finish') finish(true); else if (m.type === 'stop') { mode = 'off'; reset(); }
     } catch (error) { send({ type: 'error', message: String(error).slice(0, 200) }); reset(); }
   });
 }

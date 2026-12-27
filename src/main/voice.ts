@@ -72,7 +72,7 @@ export class VoiceService {
   idle(): void { if (this.state === 'thinking' && !this.queued) this.set('listening'); }
 
   private finishedSpeaking(): void { this.playing = false; this.queued = false; this.speaking = ''; if (this.state === 'speaking' || this.state === 'thinking') this.set('listening'); this.resetSilence(); }
-  private set(state: VoiceState): void { if (state === this.state) return; this.state = state; this.o.emit('voice.state', { state, target: this.target }); }
+  private set(state: VoiceState): void { if (state === this.state) return; if (state === 'speaking' || this.state === 'speaking') this.listener.send({ type: 'aloud', on: state === 'speaking' }); this.state = state; this.o.emit('voice.state', { state, target: this.target }); }
   private resetSilence(): void { if (this.silent) clearTimeout(this.silent); if (this.state === 'off') return; this.silent = setTimeout(() => { this.stop(); this.o.emit('voice.problem', 'I turned the microphone off because it was quiet. Click me when you want to talk.'); }, SILENT_LIMIT); }
 
   /** A cough should not cut Quibbit off: get quieter first, and stop only if the person keeps talking. */

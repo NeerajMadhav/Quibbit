@@ -43,6 +43,11 @@ export function spokenTimes(input: string): string {
     .replace(/\ban hour\b/gi, '1 hour').replace(/\bin in\b/gi, 'in');
 }
 
+/** Anything that sounds like a time or a day. */
+export const ANY_TIME = `\\b(?:\\d{1,2}(?::\\d\\d)?(?: ?[ap]m)?|noon|midnight|today|tonight|tomorrow|morning|afternoon|evening|(?:at|by|around) (?:${WORD}|half|quarter)|(?:${WORD}|half|quarter) (?:o'?clock|past|to|am|pm)|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|next (?:week|month)|every ?day|daily|weekly|january|february|march|april|june|july|august|september|october|november|december)\\b`;
+/** What the note that belongs to a reminder says. */
+export const noteText = (dueAt: number, repeat: Repeat): string => `Reminder for ${new Date(dueAt).toLocaleString('en-US', { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })}${{ none: '', daily: ', every day', weekdays: ', every weekday', weekly: ', every week', monthly: ', every month' }[repeat]}`;
+
 const INTENT = /\b(remind(?:er|ers)?|alert me|nudge me|ping me|wake me|alarm|don'?t let me forget)\b/i;
 const TODO = /^(?:please |can you |could you |hey quibbit,? |quibbit,? )*(?:add|put) (?:(.+?) (?:to|on|in) (?:my |the )?(?:to-?dos?(?: list)?|to do(?: list)?|(?:task |shopping |grocery )?list|tasks)|(?:a |an )?(?:new )?(?:to-?do|to do|task)(?: to| for|:|,)? (.+))[.!]?$/i;
 const NOTE = /^(?:please |can you |could you |hey quibbit,? |quibbit,? )*(?:(?:take|make|write|add|save|create)(?: me)? (?:a |down a )?(?:quick )?note(?: down)?(?: that| saying| about| to| called| titled|:|,)?|note(?: down)?(?: that|:|,)?|write (?:this )?down(?: that|:|,)?) (.+)$/i;
@@ -62,7 +67,7 @@ function repeatOf(text: string): { repeat: Repeat; rest: string } {
 
 function cleanMessage(raw: string): string {
   let s = raw.replace(/\s+/g, ' ').trim().replace(/^["“”]([^"“”]+)["“”]$/, '$1').replace(/[,.]?(?: (?:and|so|please|can you|could you))* remind me(?: please)?$/i, '');
-  const lead = /^(?:(?:hey|hi|hello|ok|okay|so|and|please|also|well|um|uh)\b,?|quibbit\b,?|(?:can|could|would|will) you(?: please)?(?: help me)?(?: to)?|(?:i (?:want|need|would like)|i'd like)(?: you)?(?: to)?|help me(?: to)?|(?:set|create|add|make|put|give me|schedule)(?: up)?(?: me)?(?: an?| the| my)? ?(?:new )?(?:reminder|alarm|alert)s?(?: for me)?|(?:an?|the) (?:reminder|alarm)|reminder|alarm|(?:to )?remind me|alert me|nudge me|ping me|wake me(?: up)?|don'?t let me forget|later\b|that|to\b|for\b|about\b|because\b|as\b|at\b|on\b|by\b|saying\b|[,.:;?!-])\s*/i;
+  const lead = /^(?:(?:hey|hi|hello|ok|okay|so|and|please|also|well|um|uh)\b,?|quibbit\b,?|basically\b|maybe\b|just\b|i (?:was|am|'m)(?: just)? (?:wondering|thinking|hoping) (?:if|that)? ?(?:you|we) (?:could|can|would)|(?:can|could|would|will) you(?: maybe| please| just)*(?: help me)?(?: to)?|(?:i (?:want|need|would like)|i'd like)(?: you)?(?: to)?|help me(?: to)?|(?:set|create|add|make|put|give me|schedule)(?: up)?(?: me)?(?: an?| the| my)? ?(?:new )?(?:reminder|alarm|alert)s?(?: for me)?|(?:an?|the) (?:reminder|alarm)|reminder|alarm|(?:to )?remind me|alert me|nudge me|ping me|wake me(?: up)?|don'?t let me forget|later\b|that|to\b|for\b|about\b|because\b|as\b|at\b|on\b|by\b|saying\b|[,.:;?!-])\s*/i;
   for (let before = ''; before !== s;) { before = s; s = s.replace(lead, ''); }
   s = s.replace(/^(?:i(?:'ve| have)(?: got)?(?: to)?|there(?:'s| is)|we have) (?=an?\b|my\b|the\b|to\b|\w)/i, '').replace(/^(?:an?|the) /i, '').replace(/^to /i, '');
   s = s.replace(/[\s,.!?;:-]+$/, '').replace(/\s+(?:at|on|by|for|in|to|please|around)$/i, '').replace(/\s+([,.])/g, '$1').replace(/^[\s,.;:-]+/, '');
@@ -99,6 +104,9 @@ const likely = (d: Date) => d.getHours() >= 7 && d.getHours() < 22;
 
 export function parseRequest(input: string, now = Date.now()): ParsedRequest | null {
   const text = input.trim().replace(/^(?:please )?i (?:need|have|want) to remember to /i, 'remind me to ')
+    // Short and hurried: "remind 5pm gym", "set alarm 7", "remember to call dad at 9", "in 20 mins tell me to check the oven".
+    .replace(/^(?:(?:pls|plz|please) )?remind (?=\d|at\b|in\b|on\b|to\b|about\b|tomorrow\b|today\b|tonight\b)/i, 'remind me ').replace(/\b(alarm|reminder) (?=\d{1,2}(?::\d\d)?(?: ?[ap]m)?\b(?! ?(?:min|hour|day|week)))/i, '$1 at ')
+    .replace(/^(?:please )?remember to (?=.*(?:\d|\b(?:tomorrow|tonight|noon)\b))/i, 'remind me to ').replace(/^((?:in|after) .{2,20}?,? )(?:tell|notify) me (?=to\b|about\b|that\b)/i, '$1remind me ').replace(/^(?:please |can you )?(?:tell|notify) me ((?:in|after|at) \w+.*)$/i, 'remind me $1')
     // A timer is a reminder that says only that the time is up.
     .replace(/^(?:please |can you |could you )*(?:(?:set|start)(?: me)? )?(?:an? |the )?(?:([\w-]+[ -](?:and a half[ -])?(?:seconds?|minutes?|mins?|hours?)) timer|timer(?: for| of)? (?=\d|an? |one|two|three|four|five|six|ten|fifteen|twenty|thirty|forty|half)(.+?))(?: (?:for|to) (?!\d)(.+?))?[.! ]*$/i, (_m, a, b, what) => `remind me in ${(a ?? b).replace(/-/g, ' ')} to ${what ?? 'know the time is up'}`);
   if (text.length > 600) return null;
@@ -124,7 +132,7 @@ export function parseRequest(input: string, now = Date.now()): ParsedRequest | n
   for (const r of found.filter((x) => x === best || !x.start.isCertain('hour')).sort((a, b) => b.index - a.index)) left = left.slice(0, r.index).replace(/\b(?:at|on|by|for|around|in)(?: the)?\s*$/i, '') + ' ' + left.slice(r.index + r.text.length);
   // A microphone often clips the first word: "…me set the reminder. I have a meeting." Only the second part matters.
   left = left.replace(/^\W*(?:\w+\W+){0,6}?(?:set|create|add|make|put)\b[^.?!]{0,16}\breminder\b[^.?!]{0,12}[.?!]\s*(?=\w)/i, '');
-  const message = cleanMessage(left.replace(/^(.*?\b(?:remind me|alert me|nudge me|ping me)) (?:after|before|when|once|as soon as) .{2,40}? to /i, '$1 to ')).replace(/^Know the time is up$/, 'Your time is up') || (/\bwake me\b/i.test(text) ? 'Wake up' : 'Reminder');
+  const message = cleanMessage(left.replace(/^(.*?\b(?:remind me|alert me|nudge me|ping me)) (?:after|before|when|once|as soon as) .{2,40}? to /i, '$1 to ')).replace(/^Know the time is up$/, 'Your time is up') || (/\bwake me\b/i.test(text) ? 'Wake up' : /\balarm\b/i.test(text) ? 'Alarm' : 'Reminder');
 
   if (repeat === 'monthly') {
     const h = best?.start.isCertain('hour') ? best.start.get('hour')! : null, plain = h !== null && !best!.start.isCertain('meridiem') && h <= 12 && !/noon|midnight/i.test(best!.text);
@@ -159,7 +167,7 @@ export function parseRequest(input: string, now = Date.now()): ParsedRequest | n
 
   if (!relative && !named && best.start.isCertain('hour') && !best.start.isCertain('meridiem') && at.getHours() <= 12 && !/\b(?:[01]?\d|2[0-3]):\d{2}\b.*\b24\b/.test(spoken)) {
     const hour = at.getHours() % 12;
-    const part = /\b(?:evening|tonight|night|afternoon)\b/i.test(spoken) ? 'pm' : /\bmorning\b/i.test(spoken) || (wake && hour >= 4) ? 'am' : null;
+    const part = /\b(?:evening|tonight|night|afternoon)\b/i.test(spoken) || (hour >= 1 && /\b(?:dinner|lunch|supper|party|movie|concert|drinks)\b/i.test(spoken)) ? 'pm' : /\bmorning\b/i.test(spoken) || (wake && hour >= 4) ? 'am' : null;
     const base = new Date(dayKnown ? at : now);
     const options = [hour, hour + 12].map((h) => { const d = new Date(base); d.setHours(h, at.getMinutes(), 0, 0); return d; });
     const fits = part ? [options[part === 'am' ? 0 : 1]!] : options.filter(likely);

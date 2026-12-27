@@ -56,7 +56,7 @@ export interface Settings {
   petName: string; name: string; onboarded: boolean; mode: 'local' | 'online'; localEngine: 'builtin' | 'ollama'; localModel: string; ollamaModel: string;
   onlineBaseUrl: string; onlineModel: string; onlineConsent: boolean; shareDocumentsOnline: boolean; shareMemoryOnline: boolean; onlineNoCollection: boolean;
   speakReplies: boolean; voice: number; speed: number; volume: number; microphone: string;
-  quiet: boolean; activity: 'calm' | 'normal' | 'playful'; size: 2 | 3 | 4; startAtLogin: boolean; useMemory: boolean; keepDays: 0 | 30 | 90;
+  quiet: boolean; activity: 'calm' | 'normal' | 'playful'; size: 2 | 3 | 4; startAtLogin: boolean; desktopShortcut: boolean; /** What closing the window opened from the desktop does: ask, keep the otter, or stop everything. */ closing: 'ask' | 'keep' | 'quit'; /** Keyboard shortcuts for every app, see keys.ts. Empty is off. */ openKeys: string; talkKeys: string; useMemory: boolean; keepDays: 0 | 30 | 90;
   /** Minutes between care reminders. 0 is off. */
   water: number; waterGoal: number; move: number; eyes: number; lateNudge: boolean;
   /** Optional facts the user pasted, one "Label: value" per line. */
@@ -86,3 +86,7 @@ export type Look = 'winter' | 'spring' | 'summer' | 'rainy' | 'autumn' | 'festiv
 export type Side = 'floor' | 'left' | 'right' | 'top';
 /** How the otter feels overall. It comes from its needs, not from a script. */
 export type Feeling = 'calm' | 'playful' | 'sleepy' | 'lonely' | 'curious' | 'grumpy' | 'happy';
+
+export type KeyName = 'openKeys' | 'talkKeys';
+/** Whether each keyboard shortcut really works now. */
+export type KeyState = Record<KeyName, boolean>;

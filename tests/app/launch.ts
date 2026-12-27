@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 export interface Running { app: ElectronApplication; pet: Page; ball: Page; panel: Page; folder: string; call: (name: string, input?: unknown) => Promise<any> }
-export async function launch(options: { folder?: string; microphone?: string; welcome?: boolean; page?: string; settings?: object } = {}): Promise<Running> {
+export async function launch(options: { folder?: string; microphone?: string; welcome?: boolean; page?: string; settings?: object; args?: string[] } = {}): Promise<Running> {
   const folder = options.folder ?? mkdtempSync(join(tmpdir(), 'quibbit-app-')), target = process.env.QUIBBIT_APP ?? '.';
-  const app = await _electron.launch({ args: [target, `--user-data-dir=${folder}`, ...(options.microphone ? ['--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${options.microphone}%noloop`] : [])] });
+  const app = await _electron.launch({ args: [target, `--user-data-dir=${folder}`, ...(options.args ?? []), ...(options.microphone ? ['--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${options.microphone}%noloop`] : [])] });
   // Someone is at the laptop, whether or not the tests run on one that nobody touches. A test that needs the opposite sets its own.
   await app.evaluate(({ powerMonitor }) => { (powerMonitor as any).getSystemIdleTime = () => 1; });
   const find = async (kind: string): Promise<Page> => { for (let i = 0; i < 150; i++) { const w = app.windows().find((p) => p.url().includes(`/${kind}/`)); if (w) return w; await new Promise((r) => setTimeout(r, 100)); } throw new Error(`The ${kind} window did not open`); };

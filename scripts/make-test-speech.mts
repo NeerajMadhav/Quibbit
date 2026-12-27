@@ -6,6 +6,7 @@ const sherpa = createRequire(import.meta.url)('sherpa-onnx-node'), k = 'models/k
 const tts = new sherpa.OfflineTts({ model: { kokoro: { model: `${k}/model.int8.onnx`, voices: `${k}/voices.bin`, tokens: `${k}/tokens.txt`, lexicon }, numThreads: 4, provider: 'cpu' }, maxNumSentences: 1 }), phonemes = new Phonemizer(parseLexicon(readFileSync(lexicon, 'utf8')));
 const lines: Record<string, string[]> = {
   reminder: ["Can you help me set the reminder for two o'clock tomorrow?", 'I have a meeting with my teammate regarding the project.'], question: ['Hello Quibbit! What should I do to speak English with more confidence?'],
+  together: ['I have a meeting with Ravi tomorrow at three pm.', '', '', 'I need to create a to-do list.', '', '', 'Um, buy milk, eggs and bread.'],
   interrupt: ['Please tell me a long story about a brave little otter and the sea.', '', 'Stop please, I want to ask you about my English instead.'],
   practice: ['Prompt chaining is a way to split a big task into smaller steps.', 'First, the output of one prompt goes into the next prompt.', 'It is more reliable because you can check each step.', 'For example, you find the facts and then you write a summary.'],
   // A person changing their mind, far from the microphone, with a fan running. And speech nobody could understand.

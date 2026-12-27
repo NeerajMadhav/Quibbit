@@ -9,6 +9,8 @@ const stateText = { off: '', listening: "I'm listening. Take your time.", thinki
 
 export function Chat() {
   const { voice, attempt, go, settings, update, tell } = useApp(), [messages, setMessages] = useState<ChatMessage[]>([]), [partial, setPartial] = useState(''), [busy, setBusy] = useState(false), [text, setText] = useState(''), [engine, setEngine] = useState<EngineStatus>(); const end = useRef<HTMLDivElement>(null), box = useRef<HTMLTextAreaElement>(null);
+  // Called up with the keyboard, it is ready to type in at once.
+  useEffect(() => { const ready = () => { if (!document.activeElement?.matches('input, textarea, select')) box.current?.focus(); }; ready(); addEventListener('focus', ready); return () => removeEventListener('focus', ready); }, []);
   useEffect(() => {
     // A message that arrives while the list is being fetched must not be lost, so then it is fetched again.
     let news = 0; const load = (): void => { const before = news; void call('chat.history').then((list) => (news === before ? setMessages(list) : load())); }; load(); void call('engine.status').then(setEngine);

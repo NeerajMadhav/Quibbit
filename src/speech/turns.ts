@@ -50,14 +50,16 @@ export function isEcho(heard: string, spoken: string): boolean {
 const CLOCK = "(?:(?:at |around |by )?(?:\\d{1,2}(?::\\d{2})?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?: (?:fifteen|thirty|forty[- ]five))?(?: ?(?:a\\.?m\\.?|p\\.?m\\.?|o'?clock))?|today|tomorrow|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday)";
 const SWITCH = "(?:(?:oh|ah)[,.…\\s]+)?(?:no|sorry|wait|actually|i mean|or rather|oops|make (?:it|that))";
 const REPAIR = new RegExp(`\\b${CLOCK}[,.…\\s-]+(?:${SWITCH}[,.…\\s]+)+(?=${CLOCK}\\b)`, 'gi');
+/** Words that only fill a pause. "Do you know" and "I like" are left alone, because there they mean something. */
+const PADDING = /(?<!\b(?:do|did|don't|if|what|that|as|let|than|do n't|how|who|would|should|before) )\byou know\b,?(?! (?:what|how|who|where|why|when|that|my|the|a|any|about|me|if|it))|\b(?:basically|literally|or whatever|and stuff like that)\b,?|(?<=(?:^|,|\.|\b(?:and|so|or|then|to|at|um|uh|have|need|got|had|'ve)) ?)\blike,?(?= (?:\d|a |an |the |buy|call|pay|get|go|do|make|send|finish|clean|start|set|book|add|some|my|i (?:have|need|want)|at |milk|tomorrow|today|in \d))|(?<=,) ?like,|^(?:so|ok|okay|well|yeah)[, ]+(?=(?:um|uh|like|basically|yeah)\b)/gi;
 /** Words often mistyped or misheard inside a request. */
-const SLIPS: [RegExp, string][] = [[/\b(?:remaind|remined|remide|remine|rimind|remaing)\b/gi, 'remind'], [/\bremember me (?=to\b|about\b|at\b|in\b)/gi, 'remind me '], [/\b(set|add|create|make|put|give)( me)?( an?| the)? remainder(s?)\b/gi, '$1$2$3 reminder$4'], [/\b(?:tommorow|tomorow|tommorrow|tmrw|tomoro)\b/gi, 'tomorrow'], [/\bto do list(?:s)?\b/gi, 'to-do list']];
+const SLIPS: [RegExp, string][] = [[/\b(?:remaind|remined|remide|remine|rimind|remaing)\b/gi, 'remind'], [/\bremember me (?=to\b|about\b|at\b|in\b)/gi, 'remind me '], [/\b(set|add|create|make|put|give)( me)?( an?| the)? remainder(s?)\b/gi, '$1$2$3 reminder$4'], [/\b(?:tommorow|tomorow|tommorrow|tmrw|tomoro)\b/gi, 'tomorrow'], [/\bto do list(?:s)?\b/gi, 'to-do list'], [/\b(?:pls|plz)\b/gi, 'please']];
 /**
  * People correct themselves out loud: "at five, no, sorry, six". The last version is what they meant.
  * Used only to understand requests. Practice still hears every word, because restarts are worth feedback.
  */
 export function repair(text: string): string {
-  return SLIPS.reduce((s, [re, to]) => s.replace(re, to), text).replace(/[’‘]/g, "'").replace(/(?:^|[\s,]+)(?:u+m+|u+h+|er+m?|hmm+)\b[,.…]*/gi, ' ').replace(REPAIR, (m) => (/^(?:at|around|by) /i.test(m) ? 'at ' : '')).replace(/\bat at\b/gi, 'at').replace(/\b(\w+(?: \w+)?)(?:[,… ]+\1\b)+/gi, '$1').replace(/\s+/g, ' ').trim();
+  return SLIPS.reduce((s, [re, to]) => s.replace(re, to), text).replace(/[’‘]/g, "'").replace(PADDING, ' ').replace(/(?:^|[\s,]+)(?:u+m+|u+h+|er+m?|hmm+)\b[,.…]*/gi, ' ').replace(REPAIR, (m) => (/^(?:at|around|by) /i.test(m) ? 'at ' : '')).replace(/\bat at\b/gi, 'at').replace(/\b(\w+(?: \w+)?)(?:[,… ]+\1\b)+/gi, '$1').replace(/\s+/g, ' ').trim();
 }
 
 /**
@@ -70,5 +72,23 @@ export function clarity(text: string, seconds: number, loudness = 1): { text: st
   if (!n) return { text: '', clear: true };
   // "Thank you" is the most common thing it invents for a breath or a click.
   if (/^(?:thank you|thanks|okay|bye|so|oh|the|hmm)[.! ]*$/i.test(once) && (seconds < 0.4 || loudness < 0.015)) return { text: '', clear: true };
-  const pace = n / Math.max(0.3, seconds); return { text: once, clear: !(before > 8 && n < before * 0.4) && !(seconds > 0.8 && pace > 7) && !(seconds > 3.5 && pace < 0.45) };
+  const pace = n / Math.max(0.3, seconds); return { text: once, clear: !(before > 8 && n < before * 0.4) && !(seconds > 0.8 && pace > 8.5) && !(seconds > 3.5 && pace < 0.45) };
+}
+
+/** How many letters differ. */
+const apart = (a: string, b: string): number => { let row = [...b, ''].map((_, i) => i); for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1)); row = next; } return row[b.length]!; };
+/**
+ * Mends what the recogniser often mishears in something said to the otter. Found by measuring it with many voices.
+ * Only spoken chat goes through here. Practice keeps every word as it was heard.
+ */
+export function mended(text: string, name: string): string {
+  const call = name.toLowerCase().replace(/[^\p{L}]/gu, '');
+  // Its own name is no normal word, so "Clibbit, dance for me" was meant for Quibbit. Short names are left alone, because too much is close to them.
+  const t = call.length < 6 ? text : text.replace(/^((?:(?:hey|hi|hello|ok|okay)[, ]+)?)(\p{L}+(?: \p{L}{1,3})?|\p{L}+)(?=[, ]|[.!?]*$)/iu, (all, hello: string, word: string) => {
+    // Two words have to be closer, or "Quit it" would become its name.
+    for (const w of [word, word.split(' ')[0]!]) if (apart(w.toLowerCase().replace(/ /g, ''), call) <= (w.includes(' ') ? 1 : 2)) return `${hello}${name}${word.slice(w.length)}`; return all;
+  });
+  return t.replace(/^(mark|tick) (.{2,60}?) (?:has|is) done\b/i, '$1 $2 as done').replace(/^(remind me|wake me up) of (?=\d{1,2}(?:[:.]\d\d)?\b(?! (?:things|people|days|weeks)))/i, '$1 at ').replace(/^((?:actually[, ]+)?make it) (?:forward|for|fore)(?=[.!]*$)/i, '$1 four')
+    // A soft "Add" at the start is the word that gets lost most.
+    .replace(/^(?!.*\b(?:add|put|move|get|go|went|back|look|listen|want|need|said|is|are|was|were)\b)(\S.{1,80}) (to|on) my ((?:to-?do |shopping |grocery )?list)([.!]*)$/i, (_m, what: string, to: string, list: string, end: string) => `Add ${what.charAt(0).toLowerCase()}${what.slice(1)} ${to} my ${list}${end}`);
 }

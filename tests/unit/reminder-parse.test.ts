@@ -16,7 +16,7 @@ const saved: [string, number, RegExp, string?][] = [
   ['remind me tomorrow at 9 am to submit my timesheet', at(9, 0, 27), /^Submit my timesheet$/], ['remind me tomorrow at 2 to submit my timesheet', at(14, 0, 27), /^Submit my timesheet$/],
   ['remind me at 9 tomorrow to submit my timesheet', at(9, 0, 27), /^Submit my timesheet$/], ['set a reminder for tomorrow at 6 in the evening for dinner with Ravi', at(18, 0, 27), /^Dinner with Ravi$/],
   ['remind me on Monday at 11 am about the standup', at(11, 0, 28), /^Standup$/], ['remind me on Monday at 3 about the standup', at(15, 0, 28), /^Standup$/],
-  ['remind me next Friday at 4pm to send the invoice', at(16, 0, 1, 0, 2027), /^Send the invoice$/], ['set an alarm for 6:30 am tomorrow', at(6, 30, 27), /^Reminder$/],
+  ['remind me next Friday at 4pm to send the invoice', at(16, 0, 1, 0, 2027), /^Send the invoice$/], ['set an alarm for 6:30 am tomorrow', at(6, 30, 27), /^Alarm$/],
   ['wake me up at 6 am tomorrow', at(6, 0, 27), /^Wake up$/], ['remind me at noon to eat lunch', at(12), /^Eat lunch$/], ['remind me tonight at 8 to read', at(20), /^Read$/],
   ['remind me at 8 tonight to read', at(20), /^Read$/], ['remind me at 11:30 to join the call', at(11, 30), /^Join the call$/], ['remind me at 11.30 to join the call', at(11, 30), /^Join the call$/],
   ['remind me at two thirty to join the call', at(14, 30), /^Join the call$/], ['remind me at 5 to pick up the kids', at(17), /^Pick up the kids$/], ['remind me by five to finish the slides', at(17), /^Finish the slides$/],
