@@ -17,7 +17,7 @@ describe('otter behaviour', () => {
   it('stays on screen and lives a varied life over an hour, with no two days alike', () => {
     const days = [7, 8].map((seed) => { const b = new Behaviour(seeded(seed)), seen: string[] = [], ways = new Set<number>(); b.x = 900; b.y = 1000; for (let i = 0; i < 36_000; i++) { b.tick(0.1, area, free); if (seen.at(-1) !== b.mood) seen.push(b.mood); ways.add(b.facing); expect(b.x).toBeGreaterThanOrEqual(60); expect(b.x).toBeLessThanOrEqual(1800); expect(b.y).toBeLessThanOrEqual(1000); expect(b.y).toBeGreaterThanOrEqual(120); } expect(ways.size).toBe(2); return seen; });
     const both = days.flat(); for (const m of ['walk', 'run', 'crawl', 'jump', 'climb', 'slide', 'groom', 'juggle', 'sit', 'swim']) expect(both, m).toContain(m); expect(days[0]!.slice(0, 30)).not.toEqual(days[1]!.slice(0, 30));
-  });
+  }, /* 72,000 steps: slow only while other tests run beside it. */ 20_000);
   it('acts on its needs: tired otters rest, bored rested ones play', () => {
     const count = (energy: number, boredom: number) => { let lively = 0; for (let k = 1; k <= 300; k++) { const b = new Behaviour(seeded(k * 7919)); b.x = 900; b.y = 1000; for (let i = 0; i < 25; i++) { Object.assign(b.needs, { energy, boredom }); b.tick(0.1, area, free); } const first = b.mood; for (let i = 0; i < 250 && [first, 'idle', 'yawn', 'sit'].includes(b.mood); i++) { Object.assign(b.needs, { energy, boredom }); b.tick(0.1, area, free); } if (['run', 'jump', 'slide', 'swing', 'roll', 'dance', 'juggle', 'climb', 'ball'].includes(b.mood)) lively++; } return lively; };
     expect(count(0.95, 0.95)).toBeGreaterThan(count(0.1, 0.5) * 3);
@@ -37,7 +37,7 @@ describe('otter behaviour', () => {
   it('puts reminders before conversation, and conversation before play', () => { const b = new Behaviour(); b.y = 1000; b.react('celebrate', 9); b.tick(0.1, area, { ...free, alert: true, voice: 'speaking' }); expect(b.mood).toBe('alert'); b.tick(0.1, area, { ...free, voice: 'speaking' }); expect(b.mood).toBe('talk'); b.tick(0.1, area, free); expect(b.mood).toBe('celebrate'); });
   it('comes back when a screen is unplugged', () => { const b = new Behaviour(); b.x = 3500; b.y = 1400; b.tick(0.1, area, free); expect([b.x, b.y]).toEqual([1800, 1000]); });
   it('sits still in quiet mode', () => { const b = new Behaviour(seeded(3)); b.x = 500; b.y = 1000; for (let i = 0; i < 2000; i++) expect(b.tick(0.1, area, { ...free, quiet: true })).toBe(false); expect(b.x).toBe(500); });
-  it('draws every mood differently, and always animates', () => { const all = moods.map((m) => drawOtter(m, { time: 0.4, blink: false, mouth: 0 }).join('')); expect(new Set(all).size).toBe(57); for (const m of moods) expect(new Set([0, 0.3, 0.7, 1.1, 1.7, 2.4].map((time) => drawOtter(m, { time, blink: false, mouth: 0 }).join(''))).size).toBeGreaterThan(1); });
+  it('draws every mood differently, and always animates', () => { const all = moods.map((m) => drawOtter(m, { time: 0.4, blink: false, mouth: 0 }).join('')); expect(new Set(all).size).toBe(moods.length); for (const m of moods) expect(new Set([0, 0.3, 0.7, 1.1, 1.7, 2.4].map((time) => drawOtter(m, { time, blink: false, mouth: 0 }).join(''))).size).toBeGreaterThan(1); });
 });
 describe('security', () => {
   it('signs in with a matching proof and ignores a forged callback', async () => {

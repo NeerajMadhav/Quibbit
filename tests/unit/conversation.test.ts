@@ -10,10 +10,11 @@ import { NoteService } from '../../src/features/notes/service.ts';
 import { MemoryService } from '../../src/features/memory/service.ts';
 import { DocumentService } from '../../src/features/documents/service.ts';
 import { CoachService } from '../../src/features/coach/service.ts';
+import { ACTIONS, wantsActions } from '../../src/features/conversation/fun.ts';
 import { ConversationService } from '../../src/features/conversation/service.ts';
 import { ModelRouter } from '../../src/ai/router.ts';
 import { ollama, online } from '../../src/ai/providers/http.ts';
-import { ThoughtFilter, type ChatRequest, type Provider } from '../../src/ai/provider.ts';
+import { ModelError, ThoughtFilter, type ChatRequest, type Provider } from '../../src/ai/provider.ts';
 import { Downloader, ollamaFiles } from '../../src/ai/local-models.ts';
 import { defaultSettings } from '../../src/shared/contract.ts';
 import { isEcho, looksUnfinished, SentenceSplitter, tidyTranscript } from '../../src/speech/turns.ts';
@@ -29,7 +30,7 @@ const firstVersion = () => /const migrations = \[`([\s\S]*?)`, `/.exec(readFileS
 let folder: string, db: Db, settings: Settings, answer: string | ((r: ChatRequest) => string), requests: { where: string; r: ChatRequest }[], messages: ChatMessage[], spoken: string[], practice: string[], shown: string[], basic: boolean, now: number;
 const fake = (id: Provider['id']): Provider => ({ id, local: id !== 'online', chat: async (r, on) => { requests.push({ where: id, r }); const a = typeof answer === 'string' ? answer : answer(r); for (const c of a.match(/.{1,7}/gs) ?? []) on(c); return a; } });
 const build = () => {
-  const router = new ModelRouter({ settings: () => settings, key: async () => 'test-key', builtin: () => fake('builtin'), ollama: () => fake('ollama'), online: () => fake('online'), modelPath: () => ({ path: 'x', basic, label: 'm' }) });
+  const router = new ModelRouter({ settings: () => settings, key: async () => 'test-key', builtin: () => fake('builtin'), ollama: () => fake('ollama'), server: () => fake('ollama'), online: () => fake('online'), modelPath: () => ({ path: 'x', basic, label: 'm' }) });
   const reminders = new ReminderService(db, () => {}, () => now), notes = new NoteService(db), memory = new MemoryService(db), documents = new DocumentService(db);
   const chat = new ConversationService({ db, reminders, notes, memory, router, settings: () => settings, now: () => now, out: { message: (m) => messages.push(m), partial: () => {}, idle: () => {}, changed: () => {}, speak: (t) => { if (t) spoken.push(t); }, practice: (t) => practice.push(t), perform: (m) => shown.push(m), face: (m) => shown.push(m), feeling: () => 'playful', care: (r) => `care:${JSON.stringify(r)}`, breathe: (n) => shown.push(`breathe${n}`), focus: (r) => `focus:${JSON.stringify(r)}`, adjust: (c) => { settings = { ...settings, ...c }; }, mistake: () => null, rename: (petName) => { settings = { ...settings, petName }; } } });
   return { router, reminders, notes, memory, documents, chat, coach: new CoachService(db, router, documents) };
@@ -39,8 +40,8 @@ afterEach(() => { db.close(); rmSync(folder, { recursive: true, force: true }); 
 const last = () => messages.at(-1)!;
 
 describe('conversation', () => {
-  it('sets your two o’clock reminder with its note, offers a nudge, and can undo', async () => {
-    const a = build(); await a.chat.handle("Can you help me set the reminder for two o'clock? I have a meeting with my teammate regarding the project.");
+  it('sets your two o’clock reminder with its note, offers a nudge when heads-ups are off, and can undo', async () => {
+    settings.headsUp = 0; const a = build(); await a.chat.handle("Can you help me set the reminder for two o'clock? I have a meeting with my teammate regarding the project.");
     expect(requests).toHaveLength(0); expect(last().text).toBe('Done! Today at 2:00 PM: meeting with your teammate regarding the project. Want a nudge ten minutes before?');
     expect(a.notes.notes()[0]?.title).toBe('Meeting with my teammate regarding the project'); expect(a.reminders.list()[0]?.noteId).toBe(a.notes.notes()[0]?.id);
     await a.chat.handle('yes please'); expect(a.reminders.list().map((r) => new Date(r.dueAt).getHours() * 60 + new Date(r.dueAt).getMinutes())).toEqual([13 * 60 + 50, 14 * 60]);
@@ -77,8 +78,15 @@ describe('privacy', () => {
     settings.shareMemoryOnline = true; await a.chat.handle('hello my friend'); expect(JSON.stringify(requests[1]!.r.messages[0])).toMatch(/Zedname/);
   });
   it('never sends earlier private chat, reminders or notes along as online history', async () => {
-    const a = build(); await a.chat.handle('My secret offline story about mangoes'); Object.assign(settings, { mode: 'online', onlineConsent: true, onlineModel: 'x' }); await a.chat.handle('remind me tomorrow at 2 pm about the zebra deal'); await a.chat.handle('note that the vault is blue'); await a.chat.handle('Tell me a story'); await a.chat.handle('Tell me one more');
+    const a = build(); await a.chat.handle('My secret offline story about mangoes'); Object.assign(settings, { mode: 'online', onlineConsent: true, onlineModel: 'x', aiFirst: true }); await a.chat.handle('remind me tomorrow at 2 pm about the zebra deal'); await a.chat.handle('note that the vault is blue'); await a.chat.handle('Tell me a story'); await a.chat.handle('Tell me one more');
     const sent = requests.filter((r) => r.where === 'online').map((r) => JSON.stringify(r.r.messages)); expect(sent).toHaveLength(2); expect(sent.join()).not.toMatch(/mango|zebra|vault/); expect(sent[1]).toContain('Tell me a story'); a.reminders.stop();
+  });
+  it('uses the other place when one cannot answer, and goes online only when that was allowed', async () => {
+    const asked: string[] = [], out: string[] = [], fake = (id: 'builtin' | 'online', fails: () => boolean): Provider => ({ id, local: id !== 'online', chat: async (r, on) => { asked.push(id); if (fails()) throw new ModelError('offline', 'No internet.'); void r; on('I am here.'); return 'I am here.'; } }); let bad = '';
+    const router = new ModelRouter({ settings: () => settings, key: async () => 'k', builtin: () => fake('builtin', () => bad === 'builtin'), ollama: () => fake('builtin', () => true), server: () => fake('builtin', () => true), online: () => fake('online', () => bad === 'online'), modelPath: () => ({ path: 'x', basic: false, label: 'm' }) });
+    const chat = new ConversationService({ ...(build().chat as any).d, router }), say = async (x: string) => { asked.length = 0; await chat.handle(x); out.push(chat.history(1)[0]!.text); return asked.join(); };
+    Object.assign(settings, { mode: 'online', onlineConsent: true, onlineModel: 'x' }); bad = 'online'; expect(await say('why do cats purr so much at night?')).toBe('online,builtin'); expect(out.at(-1)).toBe('I am here.');
+    Object.assign(settings, { mode: 'local' }); bad = 'builtin'; expect(await say('why do birds sing in the morning?')).toBe('builtin'); Object.assign(settings, { onlineBackup: true }); expect(await say('why do dogs bark at the moon?')).toBe('builtin,online'); Object.assign(settings, { onlineConsent: false }); expect(await say('why do fish sleep with open eyes?')).toBe('builtin');
   });
   it('blocks document text online until allowed', async () => { const a = build(); Object.assign(settings, { mode: 'online', onlineConsent: true, onlineModel: 'x' }); await expect(a.router.chat({ messages: [], maxTokens: 1, temperature: 0, signal: new AbortController().signal, uses: ['document'] })).rejects.toThrow(/stay on this laptop/); expect(requests).toHaveLength(0); });
   it('does not remember sensitive things', () => { const a = build(); expect(a.memory.learn('My goal is to beat cancer')).toEqual([]); });
@@ -91,7 +99,7 @@ describe('coach', () => {
     const a = build(); basic = true; const s = await a.coach.start('prompt chaining', 'explain'); expect(s.brief.origin).toBe('library');
     const one = await a.coach.submit("Um, prompt chaining is like, um, steps. He don't need one big prompt.", null); expect(one.fixes.length).toBeLessThanOrEqual(2); expect(one.corrections[0]?.better).toBe("He doesn't"); expect(one.judgedBy).toBe('measured'); expect(one.measurement.wordsPerMinute).toBeNull();
     const two = await a.coach.submit(good, { seconds: 26, speechSeconds: 22, pauses: [0.6, 0.7] }); expect(two.points.every((p) => p.covered)).toBe(true); expect(two.comparison).toContain('Mistakes: 1 → 0'); expect(two.scores.structure).toBe(100);
-    expect(requests).toHaveLength(0); expect(a.coach.finish().summary).toContain('2 attempts'); expect(a.coach.session()).toBeNull(); expect(a.coach.progress().sessions).toBe(1);
+    /* A small model may only ask a question, and what it says here is none. */ expect(requests.every((q) => q.r.messages[0]!.content.includes('one short question'))).toBe(true); expect(two.followUp).toBe(s.brief.followUps[1]); expect(a.coach.finish().summary).toContain('2 attempts'); expect(a.coach.session()).toBeNull(); expect(a.coach.progress().sessions).toBe(1);
   });
   it('drops model corrections that quote words never said, and keeps real ones', async () => {
     const a = build(); await a.coach.start('prompt chaining', 'explain'); answer = JSON.stringify({ mistakes: [{ said: 'we was going', better: 'we were going', why: 'x' }, { said: 'costs more', better: 'costs more', why: 'same' }, { said: 'trade speed', better: 'give up speed', why: 'Clearer.' }], strength: 'Clear example.', followUp: 'Why?' });
@@ -99,6 +107,20 @@ describe('coach', () => {
     a.coach.dismiss(f.attemptId, 'trade speed'); expect(a.coach.session()!.attempts[0]!.corrections).toEqual([]);
   });
   it('still gives measured feedback when the model replies with rubbish', async () => { const a = build(); await a.coach.start('prompt chaining', 'explain'); answer = 'lol no'; expect((await a.coach.submit(good, null)).judgedBy).toBe('measured'); });
+  it('lets a small model ask about what was said, on this laptop, and nothing else', async () => {
+    const a = build(); basic = true; await a.coach.start('prompt chaining', 'explain'); answer = 'Great answer! Why does each small step make the errors easier to find?'; expect((await a.coach.submit(good, null)).followUp).toBe('Why does each small step make the errors easier to find?');
+    answer = 'What is the capital of France?'; expect((await a.coach.submit(good, null)).followUp).not.toMatch(/France/); expect(new Set(requests.map((r) => r.where))).toEqual(new Set(['builtin']));
+  });
+  it('writes a brief once, uses it again, and still has it when no model answers', async () => {
+    const a = build(), brief = { summary: 'Solar panels turn sunlight into electricity with thin layers of silicon.', points: [{ label: 'Light', keywords: ['sunlight'] }, { label: 'Power', keywords: ['electricity'] }], phrases: ['It works by…'], opening: 'Solar panels make power.', ending: 'That is how they work.', followUps: ['Why silicon?'] };
+    answer = JSON.stringify(brief); expect((await a.coach.start('how solar panels work', 'explain')).brief.origin).toBe('model'); expect((await a.coach.start('How solar panels work?', 'explain')).brief.summary).toBe(brief.summary); expect(requests).toHaveLength(1);
+    basic = true; expect((await a.coach.start('how solar panels work', 'explain')).brief.origin).toBe('model'); expect((await a.coach.start('how wind turbines work', 'explain')).brief.origin).toBe('outline'); expect(requests).toHaveLength(1);
+  });
+  it('uses the model here when online fails in practice', async () => {
+    const a = build(); settings = { ...settings, mode: 'online', onlineConsent: true, onlineModel: 'big' }; await a.coach.start('prompt chaining', 'explain'); answer = (r) => { if (requests.at(-1)!.where === 'online') throw new Error('offline'); return JSON.stringify({ mistakes: [], strength: 'Clear.', followUp: 'Why?' }); };
+    expect((await a.coach.submit(good, null)).judgedBy).toBe('measured+model'); expect(requests.map((r) => r.where)).toEqual(['online', 'builtin']);
+  });
+  it('is on this laptop unless someone connects', () => { expect(defaultSettings).toMatchObject({ mode: 'local', onlineConsent: false, onlineBackup: false, shareDocumentsOnline: false, shareMemoryOnline: false }); });
   it('does not let a weak model teach made-up facts', async () => { const a = build(); basic = true; const s = await a.coach.start('quantum llamas', 'explain'); expect(s.brief.origin).toBe('outline'); expect(requests).toHaveLength(0); });
   it('builds interview questions only from real resume lines, with the source', async () => {
     const a = build(), doc = a.documents.add('resume.txt', 'resume', RESUME); const s = await a.coach.start('interview', 'interview', doc.id); expect(s.brief.topic).toMatch(/billing service|Kubernetes/); expect(s.brief.source).toMatch(/^resume\.txt, page 1, line \d/);
@@ -168,6 +190,10 @@ describe('questions about itself', () => {
   });
   it('says honestly when it thinks online', async () => { const a = build(); settings = { ...settings, mode: 'online', onlineConsent: true, onlineModel: 'm' }; await a.chat.handle('is my data safe?'); expect(last().text).toMatch(/goes to the online model/); });
   it('leaves other questions alone', async () => { const a = build(); for (const t of ['What skills do you need for this job?', 'Tell me about the features of React', 'What do you think about cricket?', 'How do you make tea at home?', 'What are you doing today?']) { const n = requests.length; await a.chat.handle(t); expect(requests.length, t).toBe(n + 1); } });
+  it('lists ten actions, does each one, and keeps the list to try the next', async () => {
+    const a = build(); for (const t of ['What tricks can you do?', 'what are all the actions you can do', 'what actions can you take?', 'list out all the actions', 'tricks', 'show me your moves']) { await a.chat.handle(t); expect(last().card?.options, t).toEqual(ACTIONS); } expect(ACTIONS).toHaveLength(12);
+    for (const t of ACTIONS) { const n = shown.length; await a.chat.handle(t); expect(shown.length, t).toBeGreaterThan(n); expect(last().card?.options, t).toEqual(ACTIONS); } expect(requests).toHaveLength(0); for (const t of ['show me a trick', 'what actions should I take in a meeting', 'tricks for a good interview', 'list my actions for today']) expect(wantsActions(t), t).toBe(false);
+  });
   it('offers only answers that lead somewhere', async () => { const a = build(); for (const t of ['Practise an interview', 'Quiz me', 'Help me plan my day', 'Dance', 'Play with the ball', 'Show me a trick', 'What else can you do?', 'How reliable are you?', 'Is my data private?']) { await a.chat.handle('never mind'); const n = requests.length; await a.chat.handle(t); expect(requests.length, t).toBe(n); } });
 });
 describe('everyday care in chat', () => {

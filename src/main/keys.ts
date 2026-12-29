@@ -21,6 +21,8 @@ export class Keys {
   private drop(name: KeyName): void { if (this.works[name]) this.to.unregister(this.now[name]); this.works[name] = false; }
   /** At the start. Keys that another program has stay chosen, and Settings says that they do not work. */
   begin(chosen: Record<KeyName, string>): void { for (const name of ['openKeys', 'talkKeys'] as const) if (!this.put(name, chosen[name]) && chosen[name]) log('warn', 'shortcut-taken', { name }); }
+  /** Tries keys again that another program had. After a start or sleep that program may be gone. */
+  retry(): void { if (this.timer) return; for (const name of ['openKeys', 'talkKeys'] as const) if (!this.works[name] && this.now[name]) this.put(name, this.now[name]); }
   /** Throws with a reason when the new keys cannot be used, and then the old ones keep working. */
   change(next: Partial<Record<KeyName, string>>): void {
     this.pause(false); for (const name of ['openKeys', 'talkKeys'] as const) {

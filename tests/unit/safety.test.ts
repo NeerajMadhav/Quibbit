@@ -83,7 +83,7 @@ describe('online service', () => {
 
 describe('data that is wrong or cannot be written', () => {
   it('accepts only real backups, and leaves the current data alone otherwise', () => {
-    new NoteService(db).saveNote({ title: 'Keep', text: '' }); const good = backup(db, folder, 'good'); expect(checkBackup(good)).toEqual({ address: null });
+    new NoteService(db).saveNote({ title: 'Keep', text: '' }); const good = backup(db, folder, 'good'); expect(checkBackup(good)).toMatchObject({ address: null, counts: { notes: 1 } });
     const text = join(folder, 'x.db'), other = join(folder, 'other.db'), empty = join(folder, 'empty.db'); writeFileSync(text, 'not a database at all'); writeFileSync(empty, ''); const o = new DatabaseSync(other); o.exec('CREATE TABLE music (id INTEGER); PRAGMA user_version = 3'); o.close();
     db.close(); for (const bad of [text, other, empty, join(folder, 'missing.db')]) expect(() => replaceDatabase(folder, bad), bad).toThrow(/not a healthy Quibbit backup/); db = openDatabase(folder).db; expect(new NoteService(db).notes()).toHaveLength(1);
   });
@@ -95,7 +95,7 @@ describe('data that is wrong or cannot be written', () => {
   });
   it('reports the first error when the undoing fails too', () => { expect(() => transaction(db, () => { db.exec('ROLLBACK'); throw new Error('disk is full'); })).toThrow('disk is full'); });
   it('shows the rest when one stored row is unreadable', () => {
-    const router = new ModelRouter({ settings: () => defaultSettings, key: async () => null, builtin: () => { throw new Error(); }, ollama: () => { throw new Error(); }, online: () => { throw new Error(); }, modelPath: () => null }), coach = new CoachService(db, router, new DocumentService(db));
+    const router = new ModelRouter({ settings: () => defaultSettings, key: async () => null, builtin: () => { throw new Error(); }, ollama: () => { throw new Error(); }, server: () => { throw new Error(); }, online: () => { throw new Error(); }, modelPath: () => null }), coach = new CoachService(db, router, new DocumentService(db));
     db.exec("INSERT INTO sessions (id, topic, style, level, brief, started_at) VALUES (1,'Tea','casual',2,'{broken',9999999999999); INSERT INTO attempts (session_id, at, feedback) VALUES (1,1,'{}'),(1,2,'nope'); INSERT INTO skills VALUES ('pace',3,'[')");
     expect(coach.session()).toMatchObject({ topic: 'Tea', attempts: [] }); expect(coach.session()!.brief.points.length).toBeGreaterThan(0); expect(coach.progress().skills).toHaveLength(6);
   });
@@ -108,7 +108,7 @@ describe('data that is wrong or cannot be written', () => {
 describe('a message that fails', () => {
   it('is explained in the chat, and the ones after it are still answered', async () => {
     const out: ChatMessage[] = [], failed: unknown[] = []; let gate!: () => void; const hold = new Promise<void>((r) => (gate = r)); let n = 0;
-    const router = new ModelRouter({ settings: () => defaultSettings, key: async () => null, builtin: () => ({ id: 'builtin', local: true, chat: async (_r, on) => { n++; if (n === 1) await hold; on('Nice to hear that.'); return 'Nice to hear that.'; } }), ollama: () => { throw new Error(); }, online: () => { throw new Error(); }, modelPath: () => ({ path: 'x', basic: true, label: 'm' }) });
+    const router = new ModelRouter({ settings: () => defaultSettings, key: async () => null, builtin: () => ({ id: 'builtin', local: true, chat: async (_r, on) => { n++; if (n === 1) await hold; on('Nice to hear that.'); return 'Nice to hear that.'; } }), ollama: () => { throw new Error(); }, server: () => { throw new Error(); }, online: () => { throw new Error(); }, modelPath: () => ({ path: 'x', basic: true, label: 'm' }) });
     const notes = new NoteService(db); notes.addTodo = () => { throw Object.assign(new Error('database or disk is full'), { code: 'ERR_SQLITE_ERROR', errcode: 13 }); };
     const chat = new ConversationService({ db, reminders: new ReminderService(db, () => {}), notes, memory: new MemoryService(db), router, settings: () => defaultSettings, out: { message: (m) => out.push(m), partial: () => {}, idle: () => {}, changed: () => {}, speak: () => {}, practice: () => {}, perform: () => {}, face: () => {}, feeling: () => 'playful', care: () => '', breathe: () => {}, focus: () => '', adjust: () => {}, mistake: () => null, rename: () => {}, failed: (e) => failed.push(e) } });
     const first = chat.handle('My cousin visited our old village last weekend'); await new Promise((r) => setTimeout(r, 20)); const second = chat.handle('add milk to my to-do list'), third = chat.handle('what time is it'); gate(); await Promise.all([first, second, third]);

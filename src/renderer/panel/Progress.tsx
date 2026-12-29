@@ -4,6 +4,8 @@ import type { ReportPeriod } from '../../shared/types.ts';
 import { call } from '../shared/bridge.ts';
 import { Empty, useApp, useData } from './parts.tsx';
 import { Today } from './Care.tsx';
+import { GrowingSection } from './Growing.tsx';
+import { InsightsSection } from './Insights.tsx';
 import { Reviews } from './Learned.tsx';
 import { skills } from './Practice.tsx';
 
@@ -22,8 +24,10 @@ export function Progress() {
   if (!p) return null;
   return <section className="page"><h1>Progress</h1><p className="lead">{p.weekly}</p>
     {!p.sessions ? <Empty mood="encourage" title="Your first practice will show up here"><button type="button" className="main" onClick={() => go('practice')}>Start practising</button></Empty> : <p className="facts">{p.sessions} {p.sessions === 1 ? 'topic' : 'topics'} practised, {p.minutes} {p.minutes === 1 ? 'minute' : 'minutes'} spoken</p>}
-    <Report />
     <Today />
+    <GrowingSection />
+    <InsightsSection />
+    <Report />
     <section><h2>Your levels</h2><p className="note">{p.suggestion.reason}</p><ul className="levels">{p.skills.map((s) => <li key={s.skill}><span>{skills[s.skill]}</span><span className="steps" aria-hidden="true">{[1, 2, 3, 4, 5].map((n) => <i key={n} className={n <= s.level ? 'on' : ''} />)}</span><select value={s.level} aria-label={`${skills[s.skill]} level`} onChange={(e) => void attempt(() => call('progress.setLevel', { skill: s.skill, level: +e.target.value }))}>{[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>Level {n}</option>)}</select></li>)}</ul></section>
     {p.mistakes.length > 0 && <section><h2>Mistakes that come up most</h2><ul className="fixlist">{p.mistakes.map((m) => <li key={m.better}><p><del>{m.said}</del> <ins>{m.better}</ins></p><small>{m.count === 1 ? 'Once' : `${m.count} times`}</small><button type="button" aria-label={`Remove: ${m.better}`} onClick={() => void attempt(() => call('progress.dismiss', { better: m.better })).then((ok) => { if (ok) tell('Removed from your mistakes.'); })}>Remove</button></li>)}</ul></section>}
     {p.before && p.after && <section><h2>Then and now</h2><div className="two"><div><h3>Your first answer</h3><blockquote>{p.before}</blockquote></div><div><h3>Your latest answer</h3><blockquote>{p.after}</blockquote></div></div></section>}

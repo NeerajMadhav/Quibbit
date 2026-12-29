@@ -1,10 +1,13 @@
 /** Tricks, feelings and quick word games. All rules and hand-written, so they are instant and right with any model. */
 import { named } from '../../shared/looks.ts';
 import type { Feeling, PetMood } from '../../shared/types.ts';
+import { one } from '../../shared/words.ts';
 
 const TRICKS: [RegExp, PetMood, string[]][] = [
   [/^(?:(?:do )?you (?:want to|wanna) |let'?s |we (?:can|could) )?(?:(?:build|make)(?: me| us)? a snow ?man|(?:play|go out) in the snow)\b/, 'snow', ['Snow! Wait until you see this.', 'A snowman? Yes! I’ll roll the first ball.']],
   [/\b(?:do a )?(?:jump|hop|leap)\b/, 'jump', ['Boing!', 'Up I go!']], [/\b(?:run|sprint|zoomies|race)\b/, 'run', ['Zoooom!', 'Try to keep up!']], [/\b(?:crawl|sneak)\b/, 'crawl', ['Shh… I’m being sneaky.']], [/\bclimb\b/, 'climb', ['Up, up, up!']],
+  [/^(?:let'?s |we (?:can|could) )?watch(?: (?:a|the|some))?(?: (?:movies?|films?|tv|shows?|series|videos?|cartoons?))(?: (?:with me|together))?$/, 'watch', ['Popcorn ready. Shh, it’s starting!', 'Film time! I brought the glasses.']], [/^(?:let'?s |we (?:can|could) )?(?:listen(?:ing)? to|put on your|wear your)(?: (?:some|a|the))? (?:music|songs?|headphones)(?: (?:with me|together))?$/, 'music', ['Headphones on. Oh, I love this one!']],
+  [/^(?:check|look at|use|scroll)(?: on| through)? your phone$/, 'phone', ['Only five minutes. Promise.']], [/^(?:write|draw)(?: something)? in your (?:diary|journal|notebook)$/, 'write', ['Dear diary, today was a good day…']], [/^(?:let'?s |we (?:can|could) )?play (?:a |some |your )?(?:video ?games?|computer games?|game ?boy|on your console)(?: (?:with me|together))?$/, 'game', ['Player one is ready!']], [/^(?:do some |do your )?work(?: with me| on your laptop)?$/, 'work', ['Laptop open. Let’s get things done!']],
   [/\bswing\b/, 'swing', ['Wheee! Look at me go!']], [/\bslide\b/, 'slide', ['Belly slide!']], [/\b(?:roll(?: over)?|somersault|flip|spin)\b/, 'roll', ['Round and round!']], [/\bdance\b/, 'dance', ['This is my favourite song!']], [/\bjuggle\b/, 'juggle', ['Otters really do juggle stones. Watch!']],
   [/\b(?:swim|float)\b/, 'swim', ['Ahh, the water is lovely.']], [/\b(?:go to )?(?:sleep|nap|bed)\b/, 'sleep', ['Good night… zzz.']], [/\b(?:eat|have a snack|have a fish|dinner)\b/, 'eat', ['Yum! Fish!']], [/\b(?:wave|say hi|say hello)\b/, 'wave', ['Hello, hello!']], [/\bwalk\b/, 'walk', ['Off for a little stroll.']], [/\b(?:play (?:with )?(?:the |your )?ball|kick (?:the |your )?ball|ball)\b/, 'ball', ['Catch! Oh, it is my microphone too.', 'Goal!']], [/^(?:let's )?(?:play )?catch(?: with me| the ball)?$|\bfetch(?: the ball)?\b/, 'ball', ['Drag my ball near me, or throw it. I’ll catch it!']], [/\b(?:sing|song)\b/, 'sing', ['La la laaa!']], [/\b(?:(?:be|look|act|look so) cool|sunglasses)\b/, 'cool', ['Too cool for the pool.']], [/\bread\b/, 'read', ['Shh, this is the good part.']], [/\b(?:hug|cuddle)\b/, 'hug', ['Biggest otter hug!']], [/\btricks?\b/, 'juggle', ['Watch this! Three stones at once.']],
 ];
@@ -18,9 +21,19 @@ export function trick(text: string, name: string): { mood: PetMood; line: string
   return null;
 }
 
+/** The best-known actions, as buttons to try. It knows more, but a short list is easier to choose from. */
+export const ACTIONS = ['Climb', 'Jump', 'Run', 'Dance', 'Swing', 'Slide', 'Roll over', 'Juggle', 'Swim', 'Play with the ball', 'Watch a film', 'Listen to music'];
+/** "What actions can you do?", "list all your tricks". "Show me a trick" asks for one, not for the list. */
+export function wantsActions(text: string): boolean {
+  const t = text.toLowerCase().replace(/[’‘]/g, "'").replace(/[.!?,]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^(?:(?:hey|ok|okay|so|and|please|can you|could you|quibbit) )+/, ''), it = '(?:actions|tricks|moves|movements|animations)';
+  return new RegExp(`^(?:your |all (?:the |your )?|more )?${it}$|^(?:what|which)(?: are| is)?(?: all)?(?: the| your| other| kind of| kinds of)* ${it}(?: (?:are there|(?:that )?(?:can|could|do) (?:you|u|it|the otter) (?:do|take|make|know|have|perform)|(?:that )?(?:you|it|the otter) (?:can|could) (?:do|take|make|perform)|(?:do )?you (?:know|have)|have you got))?$|^(?:list|show|tell|give|name|see)(?: out)?(?: me)?(?: about)?(?: (?:all|the|your|some|of|more|other))* ${it}(?: (?:that )?(?:you|it|the otter) (?:can|could|know|have)(?: (?:do|take|make|perform))?)?$`).test(t);
+}
+
+const MORE: Record<Feeling, string[]> = { calm: ['Quiet and content. It’s a good day for floating.', 'Peaceful. My paws are warm.'], playful: ['I could run up this wall right now!', 'So awake! Someone throw a ball!'], sleepy: ['My eyes keep closing. Talk to me, that helps.', 'A little yawny, but I’m listening.'], lonely: ['Better, now that you’re here.', 'I was waiting for you. Now I’m fine.'], curious: ['Curious! I want to know everything about your day.', 'I keep looking around. So much to see!'], grumpy: ['Hmph. A bit cross, but not with you. Well, maybe a little.', 'I need a snack, then I’m nice again.'], happy: ['Great! My whiskers are all up.', 'Happy as an otter with two fish!'] };
+const BACK = ['How about you?', 'And you, how are you feeling?', 'How is your day going?', 'And you?'];
 const HOW: Record<Feeling, string> = { calm: "I'm nice and calm.", playful: "I'm full of energy! I want to run and slide.", sleepy: "I'm a bit sleepy. A nap sounds good.", lonely: "I was a little lonely, but you're here now.", curious: "I'm curious about everything today!", grumpy: "I'm a tiny bit grumpy. Someone poked me a lot.", happy: "I'm really happy today!" };
 export const askedFeeling = (text: string): boolean => /^(?:(?:hey|hi|hello|so|and|okay|ok|well|hiya)[ ,!.]+)*(?:\w+,? )?(?:how are you(?: doing| feeling)?(?: today| now)?|how do you feel(?: today| now)?|how's it going|are you (?:ok|okay|happy|sleepy|tired|sad|bored))[?.! ]*$/i.test(text.replace(/[’‘]/g, "'").trim());
-export const feelingLine = (f: Feeling): string => `${HOW[f]} How about you?`;
+export const feelingLine = (f: Feeling): string => `${one([HOW[f], ...MORE[f]])} ${one(BACK)}`;
 
 /** How the otter's face should answer what someone just told it. */
 export function empathy(text: string): PetMood | null {
@@ -40,16 +53,28 @@ const TWISTERS = ['She sells seashells by the seashore.', 'Red lorry, yellow lor
 const QUESTIONS = ['Would you rather live by the sea or in the mountains, and why?', 'What is one small thing that made you smile this week?', 'If you could learn any skill in one day, what would it be?', 'Describe your perfect weekend in three sentences.', 'What advice would you give yourself five years ago?', 'What is a food everyone should try once? Convince me!', 'Tell me about a person who taught you something important.', 'If you could visit any country tomorrow, where would you go?', 'What do you do when you feel stuck on a problem?', 'What is something people often misunderstand about your work?'];
 const ERRORS: [string, RegExp, string][] = [['He go to work by bus.', /\bhe goes to work\b/i, 'He goes to work by bus.'], ['I am agree with you.', /\bi agree with you\b/i, 'I agree with you.'], ['She didn’t went home.', /\bshe did(?:n't| not) go home\b/i, 'She didn’t go home.'], ['There is many people here.', /\bthere are many people\b/i, 'There are many people here.'], ['I have seen him yesterday.', /\bi saw him yesterday\b/i, 'I saw him yesterday.'], ['We discussed about the plan.', /\bwe discussed the plan\b/i, 'We discussed the plan.'], ['He is more taller than me.', /\bhe(?:'s| is) taller than me\b/i, 'He is taller than me.'], ['I look forward to meet you.', /\bi look forward to meeting you\b/i, 'I look forward to meeting you.']];
 
-export interface Game { answer: RegExp; right: string; /** Set when it came from the review list. */ review?: number }
+export interface Game { answer: RegExp; right: string; /** The sentence with the mistake. Then the corrected words alone are enough. */ bad?: string; /** Set when it came from the review list. */ review?: number }
 /** A word to bring back in a day. `front` is what will be asked. */
 export interface Learned { front: string; back: string }
+const bare = (t: string) => t.toLowerCase().replace(/[’‘]/g, "'").match(/[a-z']+/g)?.map((w) => w.replace(/^'+|'+$/g, '')).filter(Boolean) ?? [];
+/**
+ * Is it right? The whole sentence is, and so is only the part that changes: "not 'go', it needs to be 'goes'".
+ * They must name every new word, and may not still use a wrong one, except to say that it is wrong.
+ */
+export function solved(g: Game, text: string): boolean {
+  const said = text.replace(/[’‘]/g, "'"); if (g.answer.test(said)) return true; if (!g.bad) return false;
+  const bad = bare(g.bad), right = bare(g.right), fresh = right.filter((w) => !bad.includes(w)), gone = bad.filter((w) => !right.includes(w)), mine = bare(said); if (mine.length > 14) return false;
+  if (fresh.length) return fresh.every((w) => mine.includes(w)) && (mine.filter((w) => gone.includes(w)).length === 0 || /\b(?:not|instead|should|needs?|must|wrong|remove|replace|change)\b/i.test(said));
+  // Nothing new, only a word too many: "remove about", "no about".
+  return gone.length > 0 && /\b(?:remove|without|no|not|drop|delete|extra|wrong|don't need|unnecessary)\b/i.test(said) && gone.some((w) => mine.includes(w));
+}
 /** A quick exercise that needs no window and no AI. A quiz also returns how to check the next message. */
 export function quick(text: string, now: number, turn: number): { say: string; game?: Game; learn?: Learned } | null {
   const t = text.toLowerCase(), at = day(now) + turn; if (t.length > 90) return null;
   if (/\b(?:word of the day|new word|teach me a word|(?:learn|give me|another) (?:a |some )?(?:new )?(?:word|vocabulary)s?)\b/.test(t)) { const [w, m, e] = WORDS[at % WORDS.length]!; return { say: `Today’s word is “${w}”. It means ${m}. For example: ${e} Now you try. Use it in a sentence!`, learn: { front: `word:${m}`, back: w! } }; }
   if (/\b(?:idiom|phrase of the day|teach me (?:a phrase|an expression))\b/.test(t)) { const [w, m, e] = IDIOMS[at % IDIOMS.length]!; return { say: `Here is a good one: “${w}”. It means ${m}. For example: ${e} When could you use it?`, learn: { front: `word:${m}`, back: w! } }; }
   if (/\btongue.?twister\b/.test(t)) return { say: `Say this three times, slowly first and then faster: ${TWISTERS[at % TWISTERS.length]}` };
-  if (/\b(?:quiz me|play a game|word game|grammar (?:quiz|game|test)|test my (?:english|grammar))\b/.test(t)) { const [bad, answer, right] = ERRORS[at % ERRORS.length]!; return { say: `Let’s play Fix the Sentence! What is wrong here? “${bad}” Tell me the correct one.`, game: { answer, right } }; }
+  if (/\b(?:quiz me|play a game|word game|grammar (?:quiz|game|test)|test my (?:english|grammar))\b/.test(t)) { const [bad, answer, right] = ERRORS[at % ERRORS.length]!; return { say: `Let’s play Fix the Sentence! What is wrong here? “${bad}” Tell me the correct one.`, game: { answer, right, bad } }; }
   if (/\bask me (?:something|a question|anything) about (?:my |the )?(?:job|work|office)\b/.test(t)) return { say: ['What does a normal day at your work look like?', 'What is the hardest part of your job, and how do you handle it?', 'Tell me about something at work that you are proud of.'][at % 3]! };
   if (/\b(?:ask me (?:a question|something|anything|another(?: one| question)?|one more)|(?:give me )?(?:one more|another|the next|a new) (?:question|topic)|next question|give me a (?:topic|question)|what (?:should|can) we talk about|let'?s (?:chat|talk))\b/.test(t)) return { say: QUESTIONS[at % QUESTIONS.length]! };
   return null;

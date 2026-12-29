@@ -2,6 +2,13 @@
 
 What Quibbit is and does is in [PRODUCT.md](PRODUCT.md). This page is only about using it.
 
+| You are | Read |
+|---|---|
+| New, and it is not installed yet | [Part 1](#1-start-it-for-the-first-time), then [part 2](#2-the-first-five-minutes) |
+| New, and the otter is already on the screen | [Part 2](#2-the-first-five-minutes). The same is inside the app: Settings, How to use me |
+| Using it every day | [Part 3](#3-every-day): everything you can say |
+| Stuck | [Part 9](#9-when-something-is-wrong) |
+
 - [1. Start it for the first time](#1-start-it-for-the-first-time)
 - [2. The first five minutes](#2-the-first-five-minutes)
 - [3. Every day](#3-every-day)
@@ -17,6 +24,8 @@ What Quibbit is and does is in [PRODUCT.md](PRODUCT.md). This page is only about
 You do this once. It takes about 10 minutes, mostly downloading.
 
 **What you need:** about 2 GB of free disk space, 8 GB of memory (16 GB is comfortable), and internet for the setup. No key, account or settings file is needed.
+
+The steps are the same on Windows, Mac and Linux. Type each line in a terminal, press Enter, and wait until it is finished before the next one. On a Mac the terminal is the app called Terminal. Only Windows was tested so far.
 
 **Step 1. Install Node.js.** Get version 24 or newer from [nodejs.org](https://nodejs.org) and install it with the standard choices. Then open a new terminal and check it. The number must be 24 or higher.
 
@@ -56,6 +65,8 @@ npm start
 
 The otter appears at the bottom of your screen, a short welcome page opens, and a Quibbit shortcut appears on your desktop. You do not have to make it: every start checks, and adds it when it is missing. On a Mac, the shortcut comes only with the installed app.
 
+**Did it work?** You see the otter, a grey ball near it, and the welcome page. If not, look in [part 9](#9-when-something-is-wrong).
+
 If you have an installer from a Releases page instead, open it and skip all of the above.
 
 ### Always there, day and night
@@ -70,8 +81,20 @@ Quibbit runs all the time, and starts by itself when you sign in. It rests only 
 | Bring it to the front | Tap the shortcut again. It never runs twice |
 | Close it completely | Right-click the otter, then Quit |
 | Restart it | Quit, then tap the shortcut |
-| Start it after changing or updating the code | Quit, then run `npm start` in the project folder. The shortcut opens the last version that was built, so only `npm start` brings in changes |
-| Get a newer version | Quit, then run `git pull`, `npm install` and `npm start`, one at a time |
+| Start it after changing or updating the code | Tap the shortcut. It sees that the code is newer, gets it ready in a few seconds and starts again by itself. If the new code has a mistake, the last version that works stays |
+| Get a newer version | Quit, then run `git pull` and `npm install`, one at a time, and tap the shortcut |
+
+A changed or newer version is noticed when Quibbit starts and when you tap the shortcut. While you are talking to it by voice, it waits.
+
+### Remove it
+
+1. Want to keep your data? First use Settings, Data and help, Export everything.
+2. In Settings, Otter, turn off "Start when the computer starts" and "Shortcut on the desktop".
+3. To remove your data as well: Settings, Data and help, Delete everything. This cannot be undone.
+4. Right-click the otter, then Quit.
+5. Delete the project folder. If you used an installer, remove Quibbit like any other app instead.
+
+What is left is a small data folder. Where it is, is in [part 7](#7-files-folders-and-environment-variables).
 
 Closing the terminal in which you ran `npm start` can close the otter too. Started from the shortcut, it needs no terminal.
 
@@ -82,29 +105,51 @@ Closing the terminal in which you ran `npm start` can close the otter too. Start
 1. **Name your otter**, or keep "Quibbit". You can add your own name.
 2. **Choose where it thinks.** "On this laptop" is private and works without internet. If you already have a model in Ollama, it is found by itself. Otherwise download one there. "Online" is explained in [part 5](#5-choose-the-ai).
 3. Finish the page. Everything else is optional.
-4. **Click the grey ball** on the floor. It turns red, the microphone is on, and the otter comes over to listen. Say "Remind me in ten minutes to stretch". Click the ball again to turn the microphone off. The system may ask for microphone permission the first time.
-5. **Tap the otter** to see Talk, Type and Open. **Drag** it, throw it, or stroke it with the pointer. **Right-click** it for the menu.
+4. **Click the grey ball** on the floor. It turns red, the microphone is on, and the otter comes over to listen. Say "Remind me in ten minutes to stretch". Click the ball again to turn the microphone off. When it hears no words for 2 minutes, it turns the microphone off by itself. The system may ask for microphone permission the first time.
+5. **Tap the otter** to see Talk, Type, Focus and Open. **Focus** starts a quiet time: 15 minutes at first, and − and + change it. The button then counts down. Tap it again to stop. It remembers your last length, which is also in Settings. **Drag** it, throw it, or stroke it with the pointer. **Right-click** it for the menu.
 6. **Pick up the otter or the ball whenever you like**, also while it runs, climbs, sleeps, talks or reminds you. Press, carry, and let go. **Hold the ball near the otter** and it plays, at any hour, also in quiet mode, in a focus session, or when it was asleep. It makes no sound then.
 7. **Call it** with "Come here", or by clicking the ball. Usually it runs over. Now and then it says no, more often when it is tired or was poked a lot. It still listens, and you can carry it. Call again and it comes.
 
 ![Grey ball: microphone off](docs/images/ball-off.png) ![Red ball: microphone on](docs/images/ball-on.png)
 
+### Your first day
+
+1. Tap "New here? See how to use me" in the empty chat, or open Settings, How to use me. It has ten cards of things the otter can do, such as Jump and Climb: tap one and it does it. Below are six small steps, and most have a **Try it** button.
+2. Set one real reminder and add two things to your list.
+3. Chat for five minutes about your day. Mistakes are welcome.
+4. Open **Practice**, choose a topic, and explain it by voice.
+5. In the evening, say "Let's look back on my day".
+
 From now on it comes back by itself when you sign in to your computer. Keep the project folder where it is, because that is where it starts from. You can turn this off in Settings.
 
 **Turn it off:** right-click the otter, then Quit.
 
-**Open it from the desktop:** the first start puts a Quibbit shortcut on your desktop. One tap starts it with its window. If it already runs, the tap brings it to the front. When you close that window, it asks whether to close completely or to keep the otter. Reminders ring only while it runs, and missed ones are shown when it comes back. Change both under Settings, Otter.
+**Open it from the desktop:** the first start puts a Quibbit shortcut on your desktop. One tap starts it with its window. If it already runs, the tap brings it to the front. Closing that window keeps the otter on the desktop. To close everything, right-click the otter, then Quit. Reminders ring only while it runs, and missed ones are shown when it comes back. Change both under Settings, Otter.
 
 ## 3. Every day
+
+**It is always there.** The otter and its ball come back by themselves after the lock screen, sleep, a restart or a shutdown. On the lock screen itself nothing can show, and reminders that rang meanwhile appear when you are back. If you quit it, or do not see it, tap the shortcut.
+
+**It keeps out of your way.** When you type or scroll in any app and the otter is in the way, it waits a moment, walks slowly to a place just beside your work, and stays there quietly. The ball rolls there too. It starts no small talk meanwhile. After about 40 quiet seconds it goes on with its own life. Put it down somewhere yourself and it stays there. It never reads your keys or your text: it only knows that the computer is being used while the pointer rests.
+
+**It uses your windows (Windows only).** Now and then it climbs the line of a split screen, holds on to the side of a window, sits on top of one, or jumps from one to the next. It keeps off the window you work in. Say "climb" to see it. During a full-screen film, game or presentation it goes away, and comes back afterwards or when a reminder is due. For this it reads only where windows are, never their titles or what is in them, and nothing is stored or sent.
 
 Two keyboard shortcuts work in every app (on a Mac, use `Cmd` instead of `Ctrl`):
 
 - `Ctrl+Shift+N` opens Quibbit, ready to type. Press it again to put the window away.
 - `Ctrl+Shift+Space` turns the microphone on or off.
 
-Change or turn off both under Settings, Otter, Keyboard shortcuts: click one and press the keys you want. While Quibbit runs, its shortcut wins over the same keys in other programs. `Ctrl+Shift+N` is also a private window in Chrome and Edge, and a new folder in File Explorer, so choose other keys if you use those.
+Change or turn off both under Settings, Otter, Keyboard shortcuts: click one and press the keys you want, such as `Ctrl+Alt+N`. A few keys that the system needs are refused, and it tells you. While Quibbit runs, its shortcut wins over the same keys in other programs. `Ctrl+Shift+N` is also a private window in Chrome and Edge, and a new folder in File Explorer, so choose other keys if you use those.
 
- You can say or type all of these.
+The window has six pages: **Chat, Notes, Practice, Progress, History, Settings**. At the top right are the way back and the switch between light and dark.
+
+- **Practice:** press "New ideas" for fresh topics, or type your own and choose "Keep for later". The AI helps where it can. The small one on your laptop asks a question about what you said. A bigger model also writes briefs, finds more mistakes and invents topics. Without any AI, practice still works with fixed rules and checked briefs.
+- **Progress:** your day, and insights: what you are good at, what holds you back, and what to do next. They count your chats, voice, practice, to-dos, water and play.
+- **History:** filter by date, also from one day to another. The tab with the otter's name shows what the otter did, for the last 30 days. Both can be downloaded.
+
+A long answer beside the otter can be scrolled, and stays while the pointer rests on it.
+
+You can say or type all of these.
 
 | You want to | Say or type |
 |---|---|
@@ -116,13 +161,24 @@ Change or turn off both under Settings, Otter, Keyboard shortcuts: click one and
 | Change a plan | "The dentist got moved to 11", "The dentist is cancelled". Right after setting one, "Make it 3" works too |
 | Make a list bit by bit | "I need to create a to-do list". Then talk or type, in any mix, until you say "that's all" |
 | Say it all at once | "Today I need to do laundry, clean the kitchen and pay rent", "Todo buy stamps" |
-| Hear what is saved | "What are my reminders?", "What's on my list?", "Show my notes" |
+| Hear what is saved | "What are my reminders?", "What's on my list?", "Show my notes", "Do I have any reminders, to-dos or notes?" |
+| Bring something up | "Bring up the reminder about the office meeting at 2", "Do I have anything at 2 o'clock?", "Is there anything about the client?", "Did I finish the invoice?" |
+| Ask about practice | "How is my practice going?", "What did I practise last?", "What should I practise?", "What are my levels?", "What mistakes do I make?" |
+| Teach it your words | "When I say good night, say sleep well", "When I say shopping day, add milk to my list", "What have I taught you?", "Are you growing?" |
 | Tick off or change | "Mark milk as done", "Change the dentist reminder to 6 PM" |
+| Change a to-do | "Change milk to bread on my list", or after mentioning something, "Add this to my list" |
 | Remove something | "Cancel the reminder about mum", "Remove milk from my list". It asks first |
 | Write a note | "Take a note: the budget is due on Friday" |
 | Take something back | "Undo that", or the Undo button |
 | Practise English | "Help me practise for an interview", "Practise explaining recursion", "Quiz me", "Word of the day" |
 | See your mistakes | "Any mistakes?" |
+| Change the colours | "Blue theme", "Change the theme to purple", "Default theme" |
+| Hear the computer too | "Listen along", "Listen to this video" |
+| Try its actions | "What tricks can you do?", "List all the actions", then tap one or say it: "Climb", "Jump", "Run", "Dance", "Swing", "Slide", "Roll over", "Juggle", "Swim", "Watch a film", "Listen to music", "Play video games", "Check your phone", "Write in your diary", "Do some work". Also under **Things I can do** when you right-click the otter |
+| Use the AI more or less | "Turn on AI", "Turn off AI", or the **AI on / AI off** button in the chat |
+| Go on where you stopped | "Where were we?", "Let's continue where we left off". Works after closing the app or restarting the laptop too |
+| See your patterns | "What patterns do you see?", "What are my habits?" |
+| Ask anything | "What is an API?", "Tell me 5 things about prompt engineering", "What is the capital of Australia?", "I have a doubt in Python loops". After an answer, press **Tell me more** for the next part |
 | Focus | "Focus for 25 minutes on my essay", "How much time is left?", "Stop the timer" |
 | Not be disturbed | "Don't disturb me for an hour", "I'm in a meeting", "You can talk now" |
 | Look back on the day | "Let's look back on my day" |
@@ -130,14 +186,28 @@ Change or turn off both under Settings, Otter, Keyboard shortcuts: click one and
 | Feel better | "I'm stressed", "Breathe with me", "Tell me a joke" |
 | Ask about earlier chats | "What did we talk about yesterday?", "What did I say about the budget?" |
 | Teach it something | "Remember that my demo is on Friday", "Forget about my demo", "What do you know about me?" |
+| Ask what it said before | "What did you say for my previous question?", "What did you say before that?" |
+| Get insights | "What am I good at?", "What should I improve?" |
 | Get a report | "Give me my weekly report", "How was my month?", "What did I do today?" |
 | Change the voice | "Speak slower", "Be louder", "Text only", "Answer in voice" |
 | Change the answers | "Keep it short", "Longer answers" |
-| Change the otter | "Stay at the bottom", "Use all four sides", "I'll call you Mochi", "Dance", "Climb", "Swing", "Play with the ball", "Build a snowman", "Show me your kite", "Put on your hat", "Take off your hat" |
+| Change the otter | "Stay at the bottom", "Walk on the bottom and sides", "Use all four sides", "I'll call you Mochi", "Dance", "Climb", "Swing", "Play with the ball", "Build a snowman", "Show me your kite", "Put on your hat", "Take off your hat" |
+| Save battery | "Save battery", "Battery saver off" |
+| Move to a new laptop | "Export everything", "I got a new laptop" |
 | Ask about English | "Is this correct: I have went there", "Say it better: I want leave tomorrow", "How to pronounce comfortable", "How do you spell necessary?", "Explain present perfect tense", "How do I say no politely?" |
 | Find or fix something | "Find my note about wifi", "Cancel it", "Bring it back", "Another one", "What did I just say?", "What did I say wrong?" |
 | Ask about the otter | "What can you do?", "How do you work?", "How reliable are you?", "Is my data private?" |
 | Change a break reminder | "Remind me to drink water every 2 hours", "Stop reminding me to move" |
+
+A finished to-do, a finished list, a reminder, a lesson, a quiz and focus time are each celebrated in their own way. Every look, toy and little friend has its own moves too.
+
+**Listen along** (the button above the chat, or right-click the otter) hears what your computer plays and the room together, such as a video, a lecture or a call. The words appear while they are said. Press **Stop listening** for the main points, then ask "What did they say about the budget?", or save it all as a note. It only writes down what it hears and never acts on it, so a video that says "remind me" sets nothing. The sound is never recorded, and the full text is gone after a restart unless you save it. The main points stay in the chat. **Ask people first before you listen to a call with them.** Hearing the computer works on Windows. On Mac and Linux it hears the room only, and says so.
+
+While you read the chat, long answers stay there, and only short words show above the otter. When you are doing something else, it shows the beginning, with **Read all** for the rest.
+
+The small built-in AI can be wrong about facts it was not given. For harder questions choose a bigger one in [part 5](#5-choose-the-ai).
+
+Every reminder comes twice: "get ready" ten minutes before, and again at the exact time. One set shortly before gets five minutes, or only the exact time. Alarms and timers ring only on time. Change it under Settings, About you.
 
 Reminders can repeat every day, weekday, week or month. For anything else, such as every two hours, the otter says so instead of setting a wrong one.
 
@@ -158,21 +228,27 @@ Open them from the otter's right-click menu. They are in five groups: **Otter**,
 | Voice | The otter's own small voice, ten human voices, or the computer's voice (fastest) | Otter |
 | Speaking speed, volume, microphone | | 1.0, 0.9, system default |
 | Length of answers | Short, normal, more detail | Normal |
-| **How active** | Calm, normal, playful | Normal |
-| Size | Small, medium, large | Medium |
-| Where it walks | All four sides, only the bottom | All four sides |
+| **How active** | Sleepy, calm, normal, playful, hyperactive, or "Follows my day" | Normal |
+| Size | Extra small, small, mini medium, medium, large | Medium |
+| Light or dark | The button at the top right of the window | Like your system |
+| Where it walks | All four sides, bottom and sides, only the bottom | All four sides |
 | Starts a chat by itself | Never, at most 2 or 5 times a day | At most 2 |
+| Colour theme | 12 themes: River, Black, White, Red, Orange, Gold, Green, Sky, Blue, Purple, Pink, Brown. Changes every window and the otter's speech bubble at once | River |
 | Quiet mode | Sits still and silent. Reminders still show, and it still plays when you hold the ball near it | Off |
-| Look | Normal, or one of six: Winter, Spring, Summer, Rainy, Autumn, Celebration. Each has 25 things, and you choose which ones it uses. "Follow the season" changes the look with the date and the place where you live | Normal |
+| Look | Normal, or one of six: Winter, Spring, Summer, Rainy, Autumn, Celebration. Each has 40 things, eight for each place, and you choose which ones it uses. Every place also has **None**. "Follow the season" changes the look with the date and the place where you live | Normal |
 | Small sounds | Every thing, trick and saved item has its own sound. The otter never makes one just to get attention | On |
 | Keyboard shortcuts | Open Quibbit, and the microphone on or off, from any app | `Ctrl+Shift+N`, `Ctrl+Shift+Space` |
 | Shortcut on the desktop | Opens Quibbit with one tap | On |
-| Closing the window opened from the shortcut | Asks, keeps the otter, or closes everything | Asks |
+| Closing the window opened from the shortcut | Keeps the otter, asks, or closes everything | Keeps the otter |
 | Always ready to talk | Keeps voice and AI loaded, about 1 GB | Off |
-| Come back by itself when the computer starts | On, off | On |
+| Start when the computer starts | On, off | On |
 | **Drink water** | Off, or every 30 to 120 minutes | Every hour, 8 glasses |
 | Get up and move | Off, or every 30 to 90 minutes | Every 45 minutes |
 | Rest your eyes | Off, or every 20 to 40 minutes | Off |
+| Check my posture, stretch my hands, go outside for a walk | Off, or how often | Posture every 90 minutes, the others off |
+| Lunch | Off, or a time | Around 1 PM |
+| **Get ready before a reminder** | Off, or 5, 10, 15 or 30 minutes before | 10 minutes before |
+| **Battery saver** | When on battery, always, never | When on battery |
 | Remind me to rest when it is late | On, off | On, after 11 PM |
 | **Remember things about me** | On, off | On |
 | Keep chats for | Until deleted, 90 or 30 days | Until deleted |
@@ -187,13 +263,28 @@ Open them from the otter's right-click menu. They are in five groups: **Otter**,
 | Choice | How |
 |---|---|
 | A model you already have in Ollama | Settings, AI, AI on this laptop, Use. Ollama does not need to run |
+| Your own model file | Settings, AI, "Add your own model", Choose file. Any `.gguf` file works |
+| LM Studio, Jan, llama.cpp, KoboldCpp or GPT4All | Start the server in that app. Its models then show up in Settings, AI, AI on this laptop. Press Use |
+| Any other model app on this computer | Settings, AI, "Add your own model": type its address, such as `localhost:1234`, and press Find models. The app must work like OpenAI's |
 | A better local model | Settings, AI, AI on this laptop, Download (1.3 to 3.1 GB). It can pause and continue |
 | Free online models | Settings, AI, AI online: allow it, press "Connect with OpenRouter" and sign in in your browser |
 | Another online service that works like OpenAI's | Settings, AI, AI online, "Use another service or paste a key" |
 
 Your key is encrypted by your system and is never written to a file you could share by accident. What you type or say is sent as text to the online service. Recordings, notes and reminders never are.
 
+It adapts to the model by itself, also in the middle of a chat. A small one gets short, simple instructions, checked answers for common questions, and every sentence is checked before you see it. A bigger one gets more of the chat, longer answers and freer talk. Models that think first get room for it, and a model that refuses the usual form is asked again in a simpler one.
+
 A very small model, such as `qwen2.5:0.5b`, answers quickly but can state wrong facts. Reminders, notes, reports, times, dates and sums never depend on it.
+
+### AI on, AI off
+
+The button at the top of the chat decides how often the AI is used. It uses the model you chose, on this laptop or online.
+
+- **AI off** (the start): the otter answers by itself, and uses the AI only when it has no answer. This is faster and lighter.
+- **AI on**: the AI answers every open question. Reminders, lists, dates and sums always stay with the otter, because it must get those right.
+- Say "that is wrong" after an answer, and it works the answer out again.
+- An AI that is not used leaves the memory by itself: after about 2 minutes with AI off, 8 minutes with AI on. "Always ready to talk" keeps the built-in one loaded. A few model apps decide this for themselves.
+- When online fails, the model on this laptop answers. The other way round happens only if you allow it: Settings, AI, "Go online when no model here can answer".
 
 ## 6. Tell it about yourself
 
@@ -205,12 +296,27 @@ This is optional and takes two minutes.
 
 It covers your work, skills, projects, English, goals, coming events, interests, daily routine, what stresses and relaxes you, and how you like to be spoken to. You can also write lines yourself, such as `Goals: speak calmly in meetings`. Passwords, e-mail addresses and long numbers are left out by themselves.
 
+### Add your own text
+
+Under Settings, About you, Documents, press **Write or paste text** for anything it should ask you about, or add a file.
+
+### Teach it
+
+- Say "When I say …, say …" or "When I say …, do …".
+- Or press **Improve this answer** under its last answer in the chat and write a better one.
+- When it does not understand you and you say it in another way, it remembers what the first words meant. Say "undo" if that was wrong.
+
+Everything you taught it is on the Progress page, under "How well I understand you", and can be forgotten there.
+
 ### What it learns by itself
 
-You don't have to do anything for this. Open **Settings, About you, What I've learned about you** to see it:
+You don't have to do anything for this. Open **Settings, About you, What I've learned about you** to see it. It is closed until you click it:
 
 - **Facts** from what you say, such as your work and what you like. You can add, edit and forget them.
 - **From what you do**: when you usually focus or practise, how much water you drink, and which of its suggestions you like. It then suggests those more often.
+- **Your usual times**: set a gym reminder at 7 PM twice, and it suggests 7 PM the next time you name none.
+- **What you put off**: if you often answer "later" to water or moving, it waits a bit longer, never more than half as long again. "Tell me earlier" on a get-ready reminder changes that time for good.
+- **What you enjoy**: tricks and toys you ask for come more often.
 - **Not sure yet**: subjects you have mentioned on two days. On the third day they count as an interest. Remove a wrong one with ×.
 
 A habit appears after at least four different days, so this list is short in the first week. "Forget" on a fact can be undone. "Forget everything" cannot. Turn off "Remember things about me" to stop learning.
@@ -236,7 +342,18 @@ After a delete, press **Undo** in the message at the bottom. Undo brings back on
 | macOS | `~/Library/Application Support/Quibbit` |
 | Linux | `~/.config/Quibbit` |
 
-Inside it: `quibbit.db` (all your data), `backups` (one a day, the newest seven), `models` (AI models you downloaded) and `logs`. To move to another computer, use Export my data and Import a backup in Settings.
+Inside it: `quibbit.db` (all your data), `backups` (one a day, the newest seven), `models` (AI models you downloaded) and `logs`. 
+### Move to another computer
+
+1. On the old one, open Settings, Data and help, and press **Export everything**. Save the file on a USB stick or in your cloud folder.
+2. Install Quibbit on the new one. On the first page, press **Import everything** and pick the file. Later it is under Settings, Data and help.
+3. It shows what is in the file and asks. What is there now is saved as a backup first. Then it restarts, with everything you had.
+
+The file holds chats, notes, to-dos, reminders, practice, documents, settings and all that it learned. Not in it: downloaded AI models, your online sign-in, and the microphone choice. **Anyone who has the file can read it**, so keep it safe. If it comes from a newer Quibbit, update the other one first.
+
+### Battery and storage
+
+Settings, Data and help shows how much of the processor, memory and disk Quibbit uses. **Clean up** removes temporary files, never your own data. No program can read its own battery use in watts, so it shows processor use, which is what drains a battery. The battery saver makes the otter calmer and loads the AI only when you write or talk. Reminders always work.
 
 These variables exist, and all of them are optional:
 
@@ -280,7 +397,7 @@ How the code is organised, and how to add things, is in [docs/architecture.md](d
 | It is in the way | Drag it elsewhere, or say "I'm in a meeting" |
 | `npm` or `node` is not recognised | Install Node.js (part 1, step 1), then open a new terminal |
 | PowerShell says running scripts is disabled | Type `npm.cmd` instead of `npm`, for example `npm.cmd start` |
-| I changed something, but it looks the same | The old copy still runs. Right-click the otter, Quit, then `npm start` |
+| I changed something, but it looks the same | Tap the desktop shortcut. If a message says the new code has a mistake, run `npm start` to see it |
 | The shortcut is missing or opens nothing | Quit, run `npm start` once in the project folder. If you moved the folder, delete the old shortcut first |
 | It did not come back after a restart | The project folder was moved, or the setting is off. Run `npm start` once |
 | Windows blocks `Quibbit.exe` or the installer | It is not signed, and work laptops often block unknown programs. Ask whoever manages the laptop. `npm start` does not need the installer |

@@ -6,15 +6,25 @@ export interface ChatRequest {
   schema?: Record<string, unknown>;
 }
 export interface Provider {
-  id: 'builtin' | 'ollama' | 'online'; local: boolean;
+  id: 'builtin' | 'ollama' | 'server' | 'online'; local: boolean;
   chat(request: ChatRequest, onText: (chunk: string) => void): Promise<string>;
 }
 
 export type FailureKind = 'offline' | 'key' | 'limit' | 'slow' | 'missing' | 'busy' | 'privacy' | 'bad-reply' | 'cancelled';
 /** `message` is written for the user and always safe to show. */
 export class ModelError extends Error {
-  kind: FailureKind;
+  kind: FailureKind; /** The service did not accept how it was asked, so a simpler request may work. */ shape = false;
   constructor(kind: FailureKind, message: string) { super(message); this.kind = kind; this.name = 'ModelError'; }
+}
+
+/** Under about 1.5 billion parameters, told from the name. Such a model needs short rules and checked answers. */
+export const tiny = (name: string): boolean => /(?:^|[:\-_ /])(?:0\.\d+|1(?:\.\d)?)b\b|(?:^|[:\-_ /])\d{2,3}m\b|\btinyllama\b/i.test(name);
+/** Models that think before they answer use up their words on thoughts, so they get more room. */
+export const THINKING_ROOM = 1500;
+/** Some models know no system role. For them the rules go in front of the first message. */
+export function withoutSystem(messages: ChatTurn[]): ChatTurn[] {
+  const rules = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n'), rest = messages.filter((m) => m.role !== 'system'), at = rest.findIndex((m) => m.role === 'user'); if (!rules || at < 0) return rest;
+  return rest.map((m, i) => (i === at ? { ...m, content: `${rules}\n\n${m.content}` } : m));
 }
 
 /** Fails a request that is silent for too long, while leaving slow but active replies alone. */

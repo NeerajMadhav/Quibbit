@@ -1,0 +1,3 @@
+/** Someone new finds the guide inside the app, and trying a step really works. */
+import { expect, test } from '@playwright/test'; import { launch } from './launch.ts';
+test('new user', async () => { const r = await launch({ settings: { quiet: true } }), { panel } = r; await panel.setViewportSize({ width: 1000, height: 860 }); await panel.screenshot({ path: 'test-results/shots/new.png' }); await panel.getByRole('button', { name: /New here/ }).click(); await panel.screenshot({ path: 'test-results/shots/guide.png' }); await panel.getByRole('button', { name: /^Try it: Remind me/ }).click(); await expect(panel.locator('.line.assistant').last()).toContainText(/stretch/i); expect(await r.call('reminders.list')).toHaveLength(1); await r.app.close(); });

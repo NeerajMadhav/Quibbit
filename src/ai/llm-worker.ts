@@ -24,11 +24,15 @@ async function load(path: string): Promise<typeof import('node-llama-cpp')> {
   await model?.dispose(); model = null; context = null; sequence = null; loaded = '';
   const gpu = statSync(path).size < SMALL ? false : 'auto';
   if (llama && Boolean(llama.gpu) !== Boolean(gpu)) { await llama.dispose(); llama = null; }
-  llama ??= await lib.getLlama({ build: 'never', gpu, logLevel: 'error' as any });
-  model = await llama.loadModel({ modelPath: path });
-  context = await model.createContext({ contextSize: { min: 2048, max: 4096 }, threads: THREADS });
+  const open = async (on: false | 'auto') => {
+    llama ??= await lib.getLlama({ build: 'never', gpu: on, logLevel: 'error' as any });
+    model = await llama.loadModel({ modelPath: path });
+    context = await model.createContext({ contextSize: { min: 2048, max: 4096 }, threads: THREADS });
+  };
+  // A graphics chip with too little memory, or an old driver, fails here. The processor is slower, but it always works.
+  try { await open(gpu); } catch (error) { if (!gpu) throw error; const failed = model as LlamaModel | null; model = null; context = null; await failed?.dispose().catch(() => {}); await llama?.dispose().catch(() => {}); llama = null; await open(false); }
   // One lasting sequence, so text it has already read is not read again on every turn.
-  sequence = context.getSequence();
+  sequence = context!.getSequence();
   loaded = path;
   return lib;
 }

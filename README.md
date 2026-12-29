@@ -52,7 +52,7 @@ npm run models
 npm start
 ```
 
-The second line fetches the speech files (about 320 MB) once. The [guide](GUIDE.md) leads you through the first five minutes and lists every setting.
+The second line fetches the speech files (about 320 MB) once. After that, the desktop shortcut is enough: it also brings in changed code by itself. The [guide](GUIDE.md) has every step of the installation, your first day, all settings, and how to remove it.
 
 ## Install without Node
 
@@ -71,6 +71,7 @@ There is no public release yet. Once there is, download the file for your system
 | Choice | Good for |
 |---|---|
 | A model you already have in Ollama | Starting at once. Quibbit finds it by itself, and Ollama does not need to run |
+| LM Studio, Jan, llama.cpp, any other model app, or your own `.gguf` file | Using the model you like. Settings, AI |
 | Qwen3.5 2B, 4B or Gemma 4 E2B, downloaded in Settings | Better answers and coaching, still private |
 | OpenRouter, signed in through your browser | Strong free models on any laptop. Needs internet, and your text leaves the laptop |
 

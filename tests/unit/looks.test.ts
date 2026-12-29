@@ -3,11 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { trick } from '../../src/features/conversation/fun.ts';
 import { wish } from '../../src/features/conversation/wishes.ts';
 import { Behaviour, type Situation } from '../../src/features/pet/behaviour.ts';
-import { aside, besides, drawOtter, moods, PLAY, SIZE, SNOW, withAir, type Frame } from '../../src/renderer/shared/otter.ts';
+import { FRAME_H, FRAME_W } from '../../src/shared/body.ts';
+import { cut } from '../../src/renderer/shared/grid.ts';
+import { aside, besides, drawOtter as whole, moods, PLAY, SIZE, SNOW, withAir, type Frame } from '../../src/renderer/shared/otter.ts';
 import { drawn } from '../../src/renderer/shared/things.ts';
 import { calls, defaultSettings, settingsSchema } from '../../src/shared/contract.ts';
-import { calmly, chosen, lookIds, lookNow, named, startSet, things, thingsOf, toggle, wearing, type Kind } from '../../src/shared/looks.ts';
+import { BARE, calmly, chosen, lookIds, lookNow, named, startSet, things, thingsOf, toggle, wearing, without, type Kind } from '../../src/shared/looks.ts';
 import type { Settings } from '../../src/shared/types.ts';
+const drawOtter = (...a: Parameters<typeof whole>) => cut(whole(...a));
 
 const at = (month: number, zone: string, day = 15) => lookNow('season', new Date(2026, month - 1, day), zone), frame = (time: number, wear: string[] = [], thing: string | null = null): Frame => ({ time, blink: false, mouth: 0.5, wear, thing });
 const of = (kind: Kind) => things.filter((t) => t.kind === kind).map((t) => t.id), differs = (a: Uint8Array, b: Uint8Array) => a.reduce((n, v, i) => n + (v === b[i] ? 0 : 1), 0), count = (px: Uint8Array, c: number) => px.filter((v) => v === c).length;
@@ -15,13 +18,14 @@ const area = { left: 60, right: 1800, floor: 1000, top: 120 }, free: Situation =
 const seeded = (n: number) => () => { n = (n * 16807) % 2147483647; return n / 2147483647; }, dressed = (look: Settings['look'], own: Settings['things'] = {}): Settings => ({ ...defaultSettings, look, things: own });
 
 describe('the list of things', () => {
-  it('has six looks with at least 25 things each, all with their own name', () => { expect(lookIds).toHaveLength(6); for (const l of lookIds) expect(thingsOf(l).length, l).toBeGreaterThanOrEqual(25); expect(new Set(things.map((t) => t.id)).size).toBe(things.length); expect(new Set(things.map((t) => t.name)).size).toBe(things.length); });
+  it('has six looks with 8 to 12 things for each place, all with their own name', () => { expect(lookIds).toHaveLength(6); for (const l of lookIds) for (const k of ['hat', 'neck', 'face', 'air', 'toy'] as const) { const n = thingsOf(l).filter((t) => t.kind === k).length; expect(n, `${l} ${k}`).toBeGreaterThanOrEqual(8); expect(n, `${l} ${k}`).toBeLessThanOrEqual(12); } expect(new Set(things.map((t) => t.id)).size).toBe(things.length); expect(new Set(things.map((t) => t.name)).size).toBe(things.length); });
   it('has a drawing for every name and a name for every drawing', () => { for (const k of ['hat', 'neck', 'face', 'air', 'toy'] as const) expect([...drawn[k]].sort(), k).toEqual(of(k).sort()); });
   it('looks normal until someone chooses, and every look starts dressed with all its toys', () => { expect(defaultSettings.look).toBe('normal'); expect(wearing(defaultSettings)).toEqual([]); for (const l of lookIds) { const s = startSet(l); expect(s.map((id) => things.find((t) => t.id === id)!.kind)).toEqual(['hat', 'neck', 'air', ...Array<string>(8).fill('toy')]); } });
   it('turns one thing on or off, and never wears two hats', () => {
     const a = toggle(startSet('winter'), 'winter.bobble'); expect(a).toContain('winter.bobble'); expect(a).not.toContain('winter.beanie'); expect(toggle(a, 'winter.bobble')).not.toContain('winter.bobble'); expect(toggle(a, 'winter.sledge')).toHaveLength(a.length - 1);
     expect(chosen({ things: { winter: ['winter.beanie', 'winter.bobble', 'summer.straw', 'winter.pine'] } }, 'winter')).toEqual(['winter.beanie', 'winter.pine']); expect(chosen({ things: { winter: [] } }, 'winter')).toEqual([]); expect(calmly(startSet('winter')).some((id) => id === 'winter.snow')).toBe(false);
   });
+  it('can wear nothing in each place, and without a scarf its own one is off too', () => { const s = startSet('winter'); expect(without(s, 'hat')).toEqual(s.slice(1)); expect(without(s, 'toy')).toHaveLength(3); const bare = wearing({ look: 'winter', things: { winter: [] } }); expect(bare).toEqual([BARE]); expect(calmly(bare)).toEqual([BARE]); expect(wearing({ look: 'winter', things: {} })).not.toContain(BARE); for (const m of ['idle', 'walk'] as const) { const own = drawOtter(m, frame(0.4)), off = drawOtter(m, frame(0.4, bare)); expect(count(own, 10)).toBeGreaterThan(8); expect(count(off, 10), m).toBeLessThan(count(own, 10) / 4); } });
   it('accepts only known things from a window or an old file', () => { const ok = (s: unknown) => calls['settings.update'].safeParse(s).success; expect(ok({ look: 'rainy', things: { rainy: ['rainy.duck'] } })).toBe(true); for (const bad of [{ look: 'snowstorm' }, { things: { rainy: ['rainy.rocket'] } }, { things: { moon: [] } }, { things: { rainy: Array(26).fill('rainy.duck') } }]) expect(ok(bad), JSON.stringify(bad)).toBe(false); expect(calls['pet.show'].safeParse({ thing: '../x' }).success).toBe(false); expect(settingsSchema.safeParse(defaultSettings).success).toBe(true); });
 });
 
@@ -42,11 +46,15 @@ describe('the drawings', () => {
   }, 30_000);
   it('never covers its eyes with a hat', () => { for (const m of moods) if (m !== 'roll' && m !== 'snow') { const eyes = count(drawOtter(m, frame(0.4)), 7); for (const id of of('hat')) expect(count(drawOtter(m, frame(0.4, [id])), 7), `${m} ${id}`).toBeGreaterThanOrEqual(eyes - 6); } });
   it('makes every one of them look different', () => { for (const k of ['hat', 'neck', 'face'] as const) expect(new Set(of(k).map((id) => drawOtter('idle', frame(0.4, [id])).join(''))).size).toBe(of(k).length); const toys = of('toy').filter((id) => id !== 'winter.snowman'); expect(new Set(toys.map((id) => drawOtter('play', frame(2.6, [], id)).join(''))).size).toBe(toys.length); expect(new Set(of('air').map((id) => withAir(drawOtter('idle', frame(3.1)), 'idle', frame(3.1, [id])).join(''))).size).toBe(of('air').length); });
-  it('keeps the weather behind the otter, moving, and out of the way of a click', () => { for (const id of of('air')) { const f = frame(3.1, [id]), px = drawOtter('idle', f), all = withAir(px, 'idle', f); expect(px.join()).toBe(drawOtter('idle', frame(3.1)).join()); expect(differs(all, px), id).toBeGreaterThan(3); px.forEach((v, i) => { if (v && all[i] !== v) throw new Error(`${id} covers the otter`); }); const later = frame(3.6, [id]), next = withAir(drawOtter('idle', later), 'idle', later); expect(differs(all, next), id).toBeGreaterThan(3); expect(withAir(px, 'run', f)).toBe(px); } });
+  it('keeps the weather behind the otter, moving, and out of the way of a click', () => { for (const id of of('air')) { const f = frame(3.1, [id]), px = whole('idle', f), all = withAir(px, 'idle', f); expect(px.join()).toBe(whole('idle', frame(3.1)).join()); expect(differs(all, px), id).toBeGreaterThan(3); px.forEach((v, i) => { if (v && all[i] !== v) throw new Error(`${id} covers the otter`); }); const later = frame(3.6, [id]), next = withAir(whole('idle', later), 'idle', later); expect(differs(all, next), id).toBeGreaterThan(3); expect(withAir(px, 'run', f)).toBe(px); } });
   it('brings a toy out, uses it, and puts it away, without a jump', () => {
     for (const id of of('toy').filter((x) => x !== 'winter.snowman')) { const size = (t: number) => drawOtter('play', frame(t, [], id)).filter(Boolean).length; expect(size(2.6), id).toBeGreaterThan(size(0) - 40); expect(differs(drawOtter('play', frame(2.6, [], id)), drawOtter('play', frame(PLAY + 5, [], id))), id).toBeGreaterThan(30); for (let t = 0; t < PLAY; t += 0.05) expect(Math.abs(besides('play', t + 0.05, id) - besides('play', t, id)), id).toBeLessThan(1.5); expect(besides('play', 0, id)).toBe(0); expect(besides('play', PLAY, id)).toBe(0); }
     expect(drawOtter('play', frame(2)).length).toBe(SIZE * SIZE); expect(drawOtter('play', frame(2, [], 'winter.unknown')).length).toBe(SIZE * SIZE);
   });
+  it('never cuts off a toy or its tail: the outer edge of the picture stays empty', () => {
+    const cutOff = new Set<string>(); for (const id of of('toy')) for (let t = 0; t < PLAY; t += 0.35) { const px = whole(id === 'winter.snowman' ? 'snow' : 'play', frame(t, [], id)); for (let y = 0; y < FRAME_H; y++) if (px[y * FRAME_W] || px[y * FRAME_W + FRAME_W - 1]) cutOff.add(id); if (px.subarray(0, FRAME_W).some(Boolean)) cutOff.add(id); } expect([...cutOff]).toEqual([]);
+    // Thousands of drawings, slow on a busy computer.
+  }, 30_000);
   it('builds the snowman bit by bit, and leaves nothing behind', () => { const snow = (t: number) => { let n = 0; drawOtter('snow', frame(t)).forEach((v, i) => { if ((v === 6 || v === 14) && i % SIZE > 32) n++; }); return n; }, sizes = [1, 3, 5, 8.4, 11.4].map(snow); expect([...sizes].sort((a, b) => a - b)).toEqual(sizes); expect(sizes.at(-1)).toBeGreaterThan(180); expect(snow(SNOW.end)).toBeLessThan(4); for (let t = 0; t < 23; t += 0.03) expect(Math.abs(aside(t + 0.03) - aside(t))).toBeLessThanOrEqual(1); });
 });
 

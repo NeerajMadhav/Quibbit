@@ -3,9 +3,9 @@
  * Every download has a fixed address and checksum; a file that does not match is deleted.
  */
 import { createHash } from 'node:crypto';
-import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, statSync } from 'node:fs';
+import { closeSync, createReadStream, createWriteStream, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statfsSync, statSync } from 'node:fs';
 import { homedir, totalmem } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { finished } from 'node:stream/promises';
 import { once } from 'node:events';
 import { withIdleLimit } from './provider.ts';
@@ -37,11 +37,16 @@ export function ollamaFiles(root = process.env.OLLAMA_MODELS ?? join(homedir(), 
   return found;
 }
 
-export function localModels(folder: string, ollamaRoot?: string): LocalModel[] {
+/** The one kind of model file the built-in AI can open. Checked by its first letters, not by its name. */
+export function isModelFile(path: string): boolean { let f = -1; try { const head = Buffer.alloc(4); f = openSync(path, 'r'); readSync(f, head, 0, 4, 0); return head.toString('latin1') === 'GGUF'; } catch { return false; } finally { if (f >= 0) closeSync(f); } }
+/** Files the person added. One that was moved or deleted is simply not offered. */
+const ownFiles = (paths: string[]): LocalModel[] => paths.flatMap((path) => { try { const bytes = statSync(path).size; return [{ id: `file/${path}`, label: basename(path).replace(/\.gguf$/i, ''), path, bytes, installed: true, basic: bytes < BASIC_UNDER, note: 'Your own file' }]; } catch { return []; } });
+
+export function localModels(folder: string, ollamaRoot?: string, own: string[] = []): LocalModel[] {
   return [...catalog.map((c) => {
     const path = join(folder, `${c.id}.gguf`);
     return { id: c.id, label: c.label, path, bytes: c.bytes, installed: existsSync(path) && statSync(path).size === c.bytes, basic: false, note: totalmem() / 1e9 < c.minMemoryGb * 0.93 ? `${c.note}. May be slow on this laptop` : c.note };
-  }), ...ollamaFiles(ollamaRoot)].sort((a, b) => Number(b.installed) - Number(a.installed));
+  }), ...ownFiles(own), ...ollamaFiles(ollamaRoot)].sort((a, b) => Number(b.installed) - Number(a.installed));
 }
 
 async function sha256(path: string): Promise<string> { const h = createHash('sha256'); for await (const c of createReadStream(path)) h.update(c as Buffer); return h.digest('hex'); }

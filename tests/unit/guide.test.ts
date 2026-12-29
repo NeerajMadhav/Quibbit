@@ -9,6 +9,7 @@ import { NoteService } from '../../src/features/notes/service.ts';
 import { MemoryService } from '../../src/features/memory/service.ts';
 import { ConversationService } from '../../src/features/conversation/service.ts';
 import { ModelRouter } from '../../src/ai/router.ts';
+import { STEPS } from '../../src/shared/steps.ts';
 import { defaultSettings } from '../../src/shared/contract.ts';
 
 const table = readFileSync('GUIDE.md', 'utf8').split('## 3. Every day')[1]!.split('## 4.')[0]!, phrases = table.split('\n').filter((l) => l.startsWith('|')).flatMap((l) => [...l.matchAll(/"([^"]+)"/g)].map((m) => m[1]!));
@@ -17,9 +18,9 @@ const folder = mkdtempSync(join(tmpdir(), 'quibbit-guide-')), db = openDatabase(
 
 describe('the guide keeps its promises', () => {
   it('has phrases to check', () => expect(phrases.length).toBeGreaterThan(40));
-  it.each([...new Set([...phrases, ...buttons])])('%s', async (say) => {
-    let asked = 0, did = 0; const router = new ModelRouter({ settings: () => defaultSettings, key: async () => null, builtin: () => ({ id: 'builtin', local: true, chat: async () => { asked++; return 'x'; } }), ollama: () => { throw new Error(); }, online: () => { throw new Error(); }, modelPath: () => ({ path: 'x', basic: true, label: 'm' }) }), reminders = new ReminderService(db, () => {});
-    const act = () => { did++; return 'ok'; }, chat = new ConversationService({ db, reminders, notes: new NoteService(db), memory: new MemoryService(db), router, settings: () => defaultSettings, out: { message: (m) => { if (m.role === 'assistant') did++; }, partial: () => {}, idle: () => {}, changed: () => {}, speak: () => {}, practice: act, perform: act, face: () => {}, feeling: () => 'happy', care: act, breathe: act, focus: act, adjust: act, mistake: () => null, rename: act } });
+  it.each([...new Set([...phrases, ...buttons, ...STEPS.flatMap((s) => s.say ?? [])])])('%s', async (say) => {
+    let asked = 0, did = 0; const router = new ModelRouter({ settings: () => defaultSettings, key: async () => null, builtin: () => ({ id: 'builtin', local: true, chat: async () => { asked++; return 'x'; } }), ollama: () => { throw new Error(); }, server: () => { throw new Error(); }, online: () => { throw new Error(); }, modelPath: () => ({ path: 'x', basic: true, label: 'm' }) }), reminders = new ReminderService(db, () => {});
+    const act = () => { did++; return 'ok'; }, chat = new ConversationService({ db, reminders, notes: new NoteService(db), memory: new MemoryService(db), router, settings: () => defaultSettings, out: { message: (m) => { if (m.role === 'assistant') did++; }, partial: () => {}, idle: () => {}, changed: () => {}, speak: () => {}, practice: act, perform: act, face: () => {}, feeling: () => 'happy', care: act, breathe: act, focus: act, adjust: act, mistake: () => null, rename: act, listen: () => false } });
     await chat.handle(say); reminders.stop(); expect(asked).toBe(0); expect(did).toBeGreaterThan(0);
   });
 });

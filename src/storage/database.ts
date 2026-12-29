@@ -66,6 +66,22 @@ const migrations = [`
 `, `
   -- The day a monthly reminder belongs to. The 31st becomes the 28th in February, and must return to the 31st in March.
   ALTER TABLE reminders ADD COLUMN day INTEGER;
+`, `
+  -- The otter's own diary, and practice topics that the person added.
+  CREATE TABLE deeds (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, until INTEGER NOT NULL, what TEXT NOT NULL, detail TEXT NOT NULL);
+  CREATE INDEX deeds_at ON deeds(at);
+  CREATE TABLE topics (id INTEGER PRIMARY KEY, topic TEXT NOT NULL, style TEXT NOT NULL, created_at INTEGER NOT NULL, UNIQUE(topic, style));
+`, `
+  -- When a reminder was set, and for which time its heads-up was already given.
+  ALTER TABLE reminders ADD COLUMN set_at INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE reminders ADD COLUMN told_for INTEGER NOT NULL DEFAULT 0;
+`, `
+  -- How the otter grows with this person, and what they taught it.
+  CREATE TABLE growth (key TEXT PRIMARY KEY, n REAL NOT NULL, at INTEGER NOT NULL);
+  CREATE TABLE phrases (id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, say TEXT NOT NULL, kind TEXT NOT NULL, does TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL);
+`, `
+  -- Good AI answers to general questions, to be used again. See ai/cache.ts.
+  CREATE TABLE answers (kind TEXT NOT NULL, mark TEXT NOT NULL, model TEXT NOT NULL, via TEXT NOT NULL, text TEXT NOT NULL, used INTEGER NOT NULL, times INTEGER NOT NULL, UNIQUE(kind, mark, model));
 `];
 
 export type Db = DatabaseSync;
@@ -83,14 +99,19 @@ function healthy(file: string): boolean {
   } catch { return false; }
 }
 
-/** Makes sure a file really is a Quibbit backup, before it replaces anything. Returns the online address saved in it. */
-export function checkBackup(file: string): { address: string | null } {
+/** What is inside a backup, so people see what they are about to bring in. */
+export interface Inside { address: string | null; counts: Record<'messages' | 'notes' | 'todos' | 'reminders' | 'memories' | 'documents' | 'attempts', number>; petName: string | null; mode: string | null }
+function newer(file: string): boolean { try { const db = new DatabaseSync(file, { readOnly: true }); try { return (db.prepare('PRAGMA user_version').get() as Row).user_version > migrations.length && Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE name='reminders'").get()); } finally { db.close(); } } catch { return false; } }
+/** Makes sure a file really is a Quibbit backup, before it replaces anything. */
+export function checkBackup(file: string): Inside {
+  if (newer(file)) throw new Error('That file comes from a newer Quibbit. Update Quibbit on this computer first, then import it again. Nothing was changed.');
   const wrong = new Error('That file is not a healthy Quibbit backup. Nothing was changed.'); if (!healthy(file)) throw wrong;
   const db = new DatabaseSync(file, { readOnly: true });
   try {
     const has = new Set((db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as Row[]).map((r) => r.name)), version = (db.prepare('PRAGMA user_version').get() as Row).user_version as number;
     if (version < 1 || !['settings', 'notes', 'todos', 'reminders', 'messages', 'memories'].every((t) => has.has(t))) throw wrong;
-    const saved = db.prepare("SELECT value FROM settings WHERE key='onlineBaseUrl'").get() as Row | undefined, address = saved ? parsed<unknown>(saved.value, null) : null; return { address: typeof address === 'string' ? address : null };
+    const setting = (key: string) => { const r = db.prepare('SELECT value FROM settings WHERE key=?').get(key) as Row | undefined, v = r ? parsed<unknown>(r.value, null) : null; return typeof v === 'string' ? v : null; }, n = (t: string) => (has.has(t) ? ((db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as Row).n as number) : 0);
+    return { address: setting('onlineBaseUrl'), petName: setting('petName'), mode: setting('mode'), counts: { messages: n('messages'), notes: n('notes'), todos: n('todos'), reminders: n('reminders'), memories: n('memories'), documents: n('documents'), attempts: n('attempts') } };
   } finally { db.close(); }
 }
 /** Reads stored JSON. One unreadable row must not hide all the others. */
@@ -147,6 +168,11 @@ export function listBackups(folder: string): { name: string; at: number }[] {
   const dir = join(folder, 'backups');
   if (!existsSync(dir)) return [];
   return readdirSync(dir).filter((n) => /^quibbit-[\w-]+\.db$/.test(n)).map((name) => ({ name, at: statSync(join(dir, name)).mtimeMs })).sort((a, b) => b.at - a.at);
+}
+
+/** Changes a copy before it is brought in: drops settings that only fit the old computer, and sets others. */
+export function adapt(file: string, drop: string[], set: Record<string, unknown>): void {
+  const db = new DatabaseSync(file); try { for (const k of drop) db.prepare('DELETE FROM settings WHERE key=?').run(k); for (const [k, v] of Object.entries(set)) db.prepare('INSERT INTO settings (key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(k, JSON.stringify(v)); db.exec('PRAGMA journal_mode = DELETE'); } finally { db.close(); }
 }
 
 /** Replaces the live file. The caller must have closed the database and must reopen it. */

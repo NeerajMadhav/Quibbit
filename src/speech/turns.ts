@@ -16,10 +16,12 @@ export function tidyTranscript(text: string): string {
 /** Splits streamed text into speakable pieces. The first piece may end at a comma, so speech starts sooner. */
 export class SentenceSplitter {
   private held = ''; private first: boolean;
+  /** With `byLine`, only the end of a line ends a piece, as in a list. */
+  byLine = false;
   /** `early` lets the very first piece end at a comma. */
   constructor(early = true) { this.first = early; }
   push(chunk: string): string[] {
-    this.held += chunk; const out: string[] = [];
+    this.held += chunk; const out: string[] = []; if (this.byLine) { const l = this.held.split('\n'); this.held = l.pop()!; return l.map((x) => x.trim()).filter(Boolean); }
     for (;;) {
       const m = /[.!?…]+["')\]]*\s+/.exec(this.held), comma = this.first ? /[,;:—]\s+/.exec(this.held) : null;
       const early = comma && (!m || comma.index < m.index) && this.held.slice(0, comma.index).split(/\s+/).length >= 4 ? comma : null;

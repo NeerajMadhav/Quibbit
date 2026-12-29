@@ -6,8 +6,9 @@ import { z } from 'zod';
 import { parsed, transaction, type Db, type Row } from '../../storage/database.ts';
 import type { Brief, Correction, Feedback, Measurement, PracticeSession, SkillId, SkillLevel, SpeechTiming, StyleId } from '../../shared/types.ts';
 import type { Progress } from '../../shared/contract.ts';
-import { readJson, type ModelRouter } from '../../ai/router.ts';
-import { briefPrompt, briefSchema, quoted, reviewPrompt, reviewSchema } from '../../ai/prompts/index.ts';
+import { readJson, type ModelRouter, type Place } from '../../ai/router.ts';
+import { AnswerCache } from '../../ai/cache.ts';
+import { askPrompt, briefPrompt, briefSchema, quoted, reviewPrompt, reviewSchema } from '../../ai/prompts/index.ts';
 import type { DocumentService } from '../documents/service.ts';
 import { interviewBrief } from '../documents/sections.ts';
 import { lessons, styleName, topicFor } from './library.ts';
@@ -19,9 +20,15 @@ const line = z.string().trim().min(1).max(500);
 const briefShape = z.object({ summary: z.string().trim().min(40).max(2000), points: z.array(z.object({ label: line, keywords: z.array(line).min(1).max(12) })).min(2).max(6), phrases: z.array(line).min(1).max(8), opening: line, ending: line, followUps: z.array(line).min(1).max(6) });
 const reviewShape = z.object({ mistakes: z.array(z.object({ said: line, better: line, why: line })).max(8), strength: z.string().max(300), followUp: z.string().max(300) });
 
+/** The question in a small model's reply, when it is a real one about what was said. */
+export function askedAbout(reply: string, said: string): string | null {
+  const q = /(?:^|[.!:\n]\s*)["“]?((?:What|Why|How|Which|When|Where|Who|Did|Do|Can|Could|Was|Were|Is|Are)\b[^.!?\n]{8,140}\?)/.exec(reply.trim())?.[1]; if (!q) return null; const words = wordsOf(q), root = (w: string) => w.replace(/(?:ing|ed|es|s)$/, ''), theirs = new Set(wordsOf(said).filter((w) => w.length > 3).map(root));
+  return words.length >= 4 && words.length <= 22 && !/\b(?:student|answer above|assistant|ai|teacher)\b/i.test(q) && words.some((w) => w.length > 3 && !/^(?:what|when|where|which|your|that|this|have|with|about|does|could|would)$/.test(w) && theirs.has(root(w))) ? q : null;
+}
+
 export class CoachService {
-  private db: Db; private router: ModelRouter; private documents: DocumentService; private current: PracticeSession | null = null; private abort: AbortController | null = null;
-  constructor(db: Db, router: ModelRouter, documents: DocumentService) { this.db = db; this.router = router; this.documents = documents; }
+  private db: Db; private router: ModelRouter; private documents: DocumentService; private current: PracticeSession | null = null; private abort: AbortController | null = null; private cache: AnswerCache;
+  constructor(db: Db, router: ModelRouter, documents: DocumentService) { this.db = db; this.router = router; this.documents = documents; this.cache = new AnswerCache(db); }
 
   session(): PracticeSession | null {
     if (this.current) return this.current;
@@ -48,7 +55,7 @@ export class CoachService {
     }
     const known = topicFor(topic); if (known) { const { match: _m, style: _s, ...b } = known; return { ...b, ...(/^My project: /.test(topic) ? { topic } : {}), origin: 'library' }; }
     // A very small model states wrong facts confidently, so it is not asked to teach.
-    if (!(await this.router.status()).basic) { const b = await this.askBrief(topic, style, level, '', signal); if (b) return { ...b, topic, origin: 'model' }; }
+    const b = await this.askBrief(topic, style, level, '', signal); if (b) return { ...b, topic, origin: 'model' };
     return outline(topic);
   }
 
@@ -57,16 +64,21 @@ export class CoachService {
     const ranked = sections.map((s, i) => ({ s, i, n: wordsOf(s.text).filter((w) => wanted.has(w)).length })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n || a.i - b.i).slice(0, 6);
     if (!ranked.length) throw new Error(`“${name}” does not seem to cover “${topic}”. Try another topic, or practise without a source.`);
     const places = `${name}, ${ranked.map((r) => r.s.place).slice(0, 3).join('; ')}`, text = ranked.map((r) => `(${r.s.place}) ${r.s.text}`).join('\n');
-    if (!(await this.router.status()).basic && this.router.allows('document')) { const b = await this.askBrief(topic, style, level, text, signal); if (b) return { ...b, topic, origin: 'document', source: places }; }
+    const b = await this.askBrief(topic, style, level, text, signal); if (b) return { ...b, topic, origin: 'document', source: places };
     return { ...outline(topic), summary: ranked.slice(0, 3).map((r) => r.s.text).join(' '), points: ranked.slice(0, 4).map((r) => ({ label: r.s.text.slice(0, 90), keywords: [...new Set(wordsOf(r.s.text).filter((w) => w.length > 5))].slice(0, 6) })), origin: 'document', source: places };
   }
 
   private async askBrief(topic: string, style: StyleId, level: number, source: string, signal: AbortSignal): Promise<Omit<Brief, 'topic' | 'origin'> | null> {
     const content = `${quoted('topic', topic)}${source ? `\n${quoted('source', source)}\nUse only facts from the source.` : ''}`;
-    try {
-      const reply = await this.router.chat({ messages: [{ role: 'system', content: briefPrompt(topic, styleName[style], level) }, { role: 'user', content }], maxTokens: 900, temperature: 0.3, signal, schema: briefSchema, uses: source ? ['document'] : [] });
-      return briefShape.safeParse(readJson(reply)).data ?? null;
-    } catch (error) { if (signal.aborted) throw error; return null; }
+    // A brief from a document holds its words, so only general ones are kept.
+    const key = `${style}|${level}|${topic}`, uses = source ? ['document' as const] : [], read = (t: string | undefined) => (t ? briefShape.safeParse(readJson(t)).data ?? null : null);
+    for (const p of await this.router.places(uses)) if (!p.basic) try {
+      const kept = source ? null : read(this.cache.get('brief', key, p.label)?.text); if (kept) return kept;
+      const reply = await this.router.chat({ where: p.where, messages: [{ role: 'system', content: briefPrompt(topic, styleName[style], level) }, { role: 'user', content }], maxTokens: 900, temperature: 0.3, signal, schema: briefSchema, uses }), b = read(reply);
+      if (b) { if (!source) this.cache.put('brief', key, p.label, p.where, JSON.stringify(b)); return b; }
+    } catch (error) { if (signal.aborted) throw error; }
+    // No model could help now, but one may have written this brief before.
+    return source ? null : read(this.cache.get('brief', key)?.text);
   }
 
   async submit(text: string, timing: SpeechTiming | null): Promise<Feedback> {
@@ -74,11 +86,12 @@ export class CoachService {
     if (wordsOf(text).length < 5) throw new Error('That was very short. Try a few sentences, so I have something to help with.');
     const m = measure(text, timing, s.topic), rules = findMistakes(text), points = coverage(text, s.brief.points), previous = s.attempts.at(-1);
     let corrections: Correction[] = rules, strength = '', followUp: string | null = null, judgedBy: Feedback['judgedBy'] = 'measured';
-    const status = await this.router.status();
     // Practice from a document may repeat its content, so it follows the document sharing choice.
-    if (status.ok && !status.basic && (s.brief.origin !== 'document' || this.router.allows('document'))) {
-      const review = await this.review(text, s.style); if (review) { corrections = merge(rules, review.mistakes, text); strength = review.strength; followUp = review.followUp || null; judgedBy = 'measured+model'; }
+    const places = await this.router.places(s.brief.origin === 'document' ? ['document'] : []), able = places.filter((p) => !p.basic);
+    if (able.length) {
+      const review = await this.review(text, s.style, able); if (review) { corrections = merge(rules, review.mistakes, text); strength = review.strength; followUp = review.followUp || null; judgedBy = 'measured+model'; }
     }
+    if (!followUp && places[0]) followUp = await this.wonder(text, places[0]);
     const scores = score(m, corrections.length, s.style, s.level);
     const f: Feedback = { attemptId: 0, transcript: text, measurement: m, scores, strength: strength || praise(m, points, corrections), fixes: chooseFixes(m, corrections, points, s), corrections, points, comparison: previous ? compare(previous, m, points, corrections.length) : [], followUp: followUp ?? s.brief.followUps[s.attempts.length % Math.max(1, s.brief.followUps.length)] ?? null, judgedBy, lesson: SKILLS.filter((k) => (scores[k] ?? 100) < PASS[s.level - 1]!).sort((a, b) => scores[a]! - scores[b]!)[0] ?? null };
     const polished = polish(text, corrections); if (wordsOf(polished).join(' ') !== wordsOf(text).join(' ')) f.polished = polished;
@@ -91,9 +104,14 @@ export class CoachService {
   }
   private save(f: Feedback): void { this.db.prepare('UPDATE attempts SET feedback=? WHERE id=?').run(JSON.stringify(f), f.attemptId); }
 
-  private async review(text: string, style: StyleId): Promise<z.infer<typeof reviewShape> | null> {
+  private async review(text: string, style: StyleId, places: Place[]): Promise<z.infer<typeof reviewShape> | null> {
     const limit = AbortSignal.timeout(45_000);
-    try { return reviewShape.safeParse(readJson(await this.router.chat({ messages: [{ role: 'system', content: reviewPrompt(styleName[style]) }, { role: 'user', content: quoted('answer', text) }], maxTokens: 500, temperature: 0.1, signal: limit, schema: reviewSchema }))).data ?? null; } catch { return null; }
+    for (const { where } of places) try { const r = reviewShape.safeParse(readJson(await this.router.chat({ where, messages: [{ role: 'system', content: reviewPrompt(styleName[style]) }, { role: 'user', content: quoted('answer', text) }], maxTokens: 500, temperature: 0.1, signal: limit, schema: reviewSchema }))).data; if (r) return r; } catch { /* The next one may still answer. */ }
+    return null;
+  }
+  /** One question about what they just said, which even a small model can ask. Anything else it writes is thrown away. */
+  private async wonder(text: string, { where }: Place): Promise<string | null> {
+    try { return askedAbout(await this.router.chat({ where, messages: [{ role: 'system', content: askPrompt }, { role: 'user', content: quoted('answer', text.slice(0, 1500)) }], maxTokens: 40, temperature: 0.3, signal: AbortSignal.timeout(6000) }), text); } catch { return null; }
   }
 
   /** The learner knows best when speech recognition misheard them. */

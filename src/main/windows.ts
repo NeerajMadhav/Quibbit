@@ -23,11 +23,15 @@ export function serveFiles(): void {
 export class Windows {
   pet: BrowserWindow | null = null; panel: BrowserWindow | null = null; ball: BrowserWindow | null = null;
 
+  /** True only while the person asked it to listen along. */
+  hearsComputer = false;
   /** Only the character's window may use the microphone, and nothing else is ever allowed. */
   guard(): void {
     const own = (id: number | undefined) => id !== undefined && [this.pet, this.panel].some((w) => w && !w.isDestroyed() && w.webContents.id === id);
-    session.defaultSession.setPermissionRequestHandler((wc, permission, answer, details) => answer(permission === 'media' && wc.id === this.pet?.webContents.id && !(details as { mediaTypes?: string[] }).mediaTypes?.includes('video')));
+    session.defaultSession.setPermissionRequestHandler((wc, permission, answer, details) => answer((permission === 'display-capture' && wc.id === this.pet?.webContents.id && this.hearsComputer) || permission === 'media' && wc.id === this.pet?.webContents.id && !(details as { mediaTypes?: string[] }).mediaTypes?.includes('video')));
     session.defaultSession.setPermissionCheckHandler((wc, permission) => permission === 'media' && own(wc?.id));
+    // Sound of the computer comes with a picture. The picture is our own small window, never the screen, and it is stopped at once.
+    session.defaultSession.setDisplayMediaRequestHandler((request, answer) => { const pet = this.pet && !this.pet.isDestroyed() ? this.pet.webContents.mainFrame : null, ok = this.hearsComputer && process.platform === 'win32' && pet !== null && request.frame?.routingId === pet.routingId && request.frame.processId === pet.processId; try { answer(ok ? { video: pet, audio: 'loopback' } : {}); } catch { /* Refused: the page gets an error. */ } });
     session.defaultSession.on('will-download', (event) => event.preventDefault());
     app.on('web-contents-created', (_e, wc) => { wc.on('will-navigate', (event) => event.preventDefault()); wc.on('will-attach-webview', (event) => event.preventDefault()); wc.setWindowOpenHandler(() => ({ action: 'deny' })); });
   }

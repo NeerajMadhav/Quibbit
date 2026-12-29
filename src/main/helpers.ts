@@ -33,21 +33,23 @@ export class Helper {
 }
 
 export class BuiltinModel {
-  private helper: Helper; private jobs = new Map<number, { text: (t: string) => void; done: () => void; fail: (m: string) => void }>(); private id = 0; private idle: ReturnType<typeof setTimeout> | null = null; graphics = ''; private keep: () => boolean;
-  /** `keep` says whether the model should stay loaded while nobody is chatting. */
-  constructor(keep: () => boolean = () => false) { this.keep = keep; this.helper = new Helper({ name: 'built-in AI', file: 'llm-worker', onCrash: () => this.drop(), onMessage: (m) => { const j = this.jobs.get(m.id); if (m.type === 'text') j?.text(m.text); else if (m.type === 'ready') this.graphics = String(m.gpu || 'processor'); else { this.jobs.delete(m.id); if (m.type === 'done') j?.done(); else j?.fail(m.message); } } }); }
+  private helper: Helper; private jobs = new Map<number, { text: (t: string) => void; done: () => void; fail: (m: string) => void }>(); private id = 0; private idle: ReturnType<typeof setTimeout> | null = null; graphics = ''; private keep: () => boolean; private rest: () => number; private leaving = false;
+  /** `keep` says whether the model should stay loaded while nobody is chatting, and `rest` after how many minutes it goes otherwise. */
+  constructor(keep: () => boolean = () => false, rest: () => number = () => 5) { this.keep = keep; this.rest = rest; this.helper = new Helper({ name: 'built-in AI', file: 'llm-worker', onCrash: () => this.drop(), onMessage: (m) => { const j = this.jobs.get(m.id); if (m.type === 'text') j?.text(m.text); else if (m.type === 'ready') this.graphics = String(m.gpu || 'processor'); else { this.jobs.delete(m.id); if (m.type === 'done') j?.done(); else j?.fail(m.message); } } }); }
   /** Ends every waiting request, so nothing waits for a process that is gone. */
   private drop(): void { const left = [...this.jobs.values()]; this.jobs.clear(); for (const j of left) j.fail('stopped'); }
   private async run(message: object, text: (t: string) => void, signal?: AbortSignal): Promise<void> {
-    if (this.idle) clearTimeout(this.idle); await this.helper.start(false); const id = ++this.id; let late: ReturnType<typeof setTimeout> | undefined;
+    if (this.idle) clearTimeout(this.idle); this.leaving = false; await this.helper.start(false); const id = ++this.id; let late: ReturnType<typeof setTimeout> | undefined;
     if (signal?.aborted) throw new Error('cancelled');
     // A stopped request must not keep the chat waiting, even when the model is too busy to notice.
     const cancel = () => { this.helper.send({ type: 'cancel', id }); late = setTimeout(() => { const j = this.jobs.get(id); this.jobs.delete(id); j?.fail('cancelled'); }, 3000); };
     try { await new Promise<void>((done, bad) => { this.jobs.set(id, { text, done, fail: (m) => bad(new Error(m)) }); signal?.addEventListener('abort', cancel, { once: true }); this.helper.send({ ...message, id }); }); }
     // Give the memory back when nobody is chatting. Also after a reply that was stopped early, which ends as an error here.
-    finally { clearTimeout(late); signal?.removeEventListener('abort', cancel); if (this.idle) clearTimeout(this.idle); this.idle = setTimeout(() => { if (!this.jobs.size && !this.keep()) this.helper.stop(); }, 5 * 60_000); }
+    finally { clearTimeout(late); signal?.removeEventListener('abort', cancel); if (this.idle) clearTimeout(this.idle); this.idle = setTimeout(() => { if (!this.jobs.size && !this.keep()) this.helper.stop(); }, this.leaving ? 0 : this.rest() * 60_000); }
   }
   warm(path: string): Promise<void> { return this.run({ type: 'load', path }, () => {}); }
+  /** Gives the memory back now, or as soon as the work it is doing is finished. */
+  release(): void { if (this.jobs.size) this.leaving = true; else if (!this.keep()) this.helper.stop(); }
   stop(): void { if (this.idle) clearTimeout(this.idle); this.helper.stop(); this.drop(); }
   provider(path: string): Provider {
     return { id: 'builtin', local: true, chat: async (r, onText) => {

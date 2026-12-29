@@ -16,6 +16,8 @@ export async function launch(options: { folder?: string; microphone?: string; we
   // The otter's window may open the panel, exactly as a click on it would.
   const early = app.windows().some((p) => p.url().includes('/panel/')); if (!early) await pet.evaluate((page) => (window as any).quibbit.call('panel.open', { page }), options.page ?? 'chat');
   const panel = await find('panel'); await panel.waitForSelector('#root > *');
+  // Nobody reads the window in a test, so answers also show above the otter. A test about reading sets it itself.
+  await app.evaluate(({ BrowserWindow }) => { for (const w of BrowserWindow.getAllWindows()) if (w.webContents.getURL().includes('/panel/')) (w as any).isFocused = () => false; });
   const call = async (name: string, input?: unknown) => { const r = await panel.evaluate(([n, i]) => (window as any).quibbit.call(n, i ?? undefined), [name, input] as const); if (!r.ok) throw new Error(r.error); return r.value; };
   if (!options.welcome) await call('settings.update', { onboarded: true, speakReplies: false, ...options.settings });
   return { app, pet, ball, panel, folder, call };

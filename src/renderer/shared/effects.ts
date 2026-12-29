@@ -1,5 +1,5 @@
 /** What flies up when something is saved, put on or played with. A thing sends up its own colours, and an event its own sign. */
-import { SIZE } from '../../shared/body.ts';
+import { SIZE, spotOf } from '../../shared/body.ts';
 import { thing } from '../../shared/looks.ts';
 import { signs, tuneOf, type Instrument } from '../../shared/sounds.ts';
 import { C, Grid, type Point } from './grid.ts';
@@ -34,7 +34,7 @@ export function coloursOf(name: string): number[] {
 /** Draws it `t` seconds after it began, only where the otter is not. */
 export function drawEffect(px: Uint8Array, name: string, t: number): Uint8Array {
   const tune = tuneOf(name); if (!tune || t < 0 || t > LASTS) return px; const g = new Grid(), k = t / LASTS; g.px = px.slice();
-  const put = (x: number, y: number, c: number) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < SIZE && y < SIZE && !px[y * SIZE + x]) g.set(x, y, c); }, sign = signs[name];
+  const put = (x: number, y: number, c: number) => { x = Math.round(x); y = Math.round(y); if (g.has(x, y) && !px[spotOf(x, y)]) g.set(x, y, c); }, sign = signs[name];
   if (sign) { const list = SIGNS[sign], up = Math.min(1, t * 4), x = SIZE - 9, y = 14 - up * 8 - Math.sin(Math.min(1, t * 2.5) * Math.PI) * 2; if (k < 0.85 || Math.floor(t * 14) % 2) for (const [a, b, c] of list) put(x + a, y + b, c); }
   // Each note throws one more, so a longer tune is a bigger effect.
   const n = tune.notes.length * 2 + 3, colours = coloursOf(name), shape = SHAPES[tune.with];

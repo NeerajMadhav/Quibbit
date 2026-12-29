@@ -18,8 +18,8 @@ test('first run: welcome, chat with the model already on this laptop, reminder w
   if (shots) { await panel.screenshot({ path: `${shots}/chat.png` }); await pet.screenshot({ path: `${shots}/pet.png`, omitBackground: true }); }
   console.info(await call('diagnostics.get')); expect(problems).toEqual([]); await app.close();
 });
-test('opened from the desktop shortcut, closing the window asks, and can close everything', async () => {
-  const { app, pet } = await launch({ args: ['--open'] }); const answer = (response: number, always: boolean) => app.evaluate(({ dialog }, [r, c]) => { (dialog as any).showMessageBox = async () => { (globalThis as any).asked = ((globalThis as any).asked ?? 0) + 1; return { response: r, checkboxChecked: c }; }; }, [response, always] as const);
+test('opened from the desktop shortcut, closing the window keeps the otter, or asks when they chose that', async () => {
+  const { app, pet, call } = await launch({ args: ['--open'] }); await call('settings.update', { closing: 'ask' }); const answer = (response: number, always: boolean) => app.evaluate(({ dialog }, [r, c]) => { (dialog as any).showMessageBox = async () => { (globalThis as any).asked = ((globalThis as any).asked ?? 0) + 1; return { response: r, checkboxChecked: c }; }; }, [response, always] as const);
   const shut = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('/panel/'))!.close()), open = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some((w) => w.webContents.getURL().includes('/panel/')));
   await answer(2, false); await shut(); await expect.poll(() => app.evaluate(() => (globalThis as any).asked)).toBe(1); expect(await open()).toBe(true);
   await answer(1, false); await shut(); await expect.poll(open).toBe(false); await expect(pet.locator('#otter')).toBeVisible();
@@ -30,6 +30,8 @@ test('opened from the desktop shortcut, closing the window asks, and can close e
 test('keyboard shortcut: chosen in Settings by pressing it, opens the window ready to type, and is kept', async () => {
   // Stands in for the system, so the test never takes keys from the person at this laptop.
   const r = await launch({ settings: { talkKeys: 'CommandOrControl+Alt+Shift+F22', openKeys: 'CommandOrControl+Alt+Shift+F23' } }), { app, panel, call } = r;
+  // This one is about the real focus, which launch() replaces.
+  await app.evaluate(({ BrowserWindow }) => { for (const w of BrowserWindow.getAllWindows()) delete (w as any).isFocused; });
   await app.evaluate(({ globalShortcut }) => { const on = ((globalThis as any).on = new Map<string, () => void>()); globalShortcut.unregisterAll(); globalShortcut.register = ((k: string, act: () => void) => { if (k === 'CommandOrControl+Alt+T') return false; on.set(k, act); return true; }) as any; globalShortcut.unregister = ((k: string) => { on.delete(k); }) as any; });
   await panel.getByRole('button', { name: 'Settings', exact: true }).click(); const change = panel.getByRole('button', { name: /^Open Quibbit: / }); await change.click(); await expect(change).toHaveText('Press keys…');
   await panel.keyboard.press('Control+C'); await expect(panel.getByText(/needed by other programs/)).toBeVisible(); await panel.keyboard.press('Control+Shift+K'); await expect(change).toHaveText('Ctrl + Shift + K'); expect((await call('settings.get')).openKeys).toBe('CommandOrControl+Shift+K'); if (process.env.SHOTS) await change.scrollIntoViewIfNeeded().then(() => panel.screenshot({ path: `${process.env.SHOTS}/keys.png` }));

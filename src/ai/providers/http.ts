@@ -1,21 +1,24 @@
 /** Ollama and OpenAI-compatible services. Both stream text over HTTP. Whatever they send back is checked before it is used. */
 import { z } from 'zod';
-import { lines, ModelError, ThoughtFilter, withIdleLimit, type ChatRequest, type Provider } from '../provider.ts';
+import { HERE } from '../../shared/contract.ts';
+import { lines, ModelError, THINKING_ROOM, ThoughtFilter, withoutSystem, withIdleLimit, type ChatRequest, type Provider } from '../provider.ts';
 import { paceFor, waitFrom, type Pace } from './pace.ts';
 
 const MAX_REPLY = 40_000;
 
 const wait = (ms: number, signal: AbortSignal) => new Promise<void>((ok) => { const t = setTimeout(ok, ms); signal.addEventListener('abort', () => { clearTimeout(t); ok(); }, { once: true }); });
 /** A short hiccup is tried once more, but only while nothing has been shown yet, so no words are ever said twice. */
-async function stream(url: string, init: RequestInit, request: ChatRequest, onText: (t: string) => void, read: (line: string) => string | null, local: boolean, before: () => void = () => {}, refused?: (r: Response) => ModelError): Promise<string> {
-  let heard = false; const text = (t: string) => { heard = true; onText(t); }, go = () => { before(); return once(url, init, request, text, read, local, refused); };
+async function stream(url: string, init: RequestInit, request: ChatRequest, onText: (t: string) => void, read: (line: string) => string | null, local: string | null, simpler: RequestInit | null, before: () => void = () => {}, refused?: (r: Response) => ModelError): Promise<string> {
+  let heard = false; const text = (t: string) => { heard = true; onText(t); }, go = (how = init) => { before(); return once(url, how, request, text, read, local, refused); };
   try { return await go(); } catch (error) {
+    // Models differ in what they accept. The same question is asked once more, without anything special.
+    if (simpler && !heard && error instanceof ModelError && error.shape && !request.signal.aborted) return go(simpler);
     if (local || heard || !(error instanceof ModelError) || !['busy', 'offline'].includes(error.kind)) throw error;
     await wait(700, request.signal); if (request.signal.aborted) throw new ModelError('cancelled', 'Stopped.'); return go();
   }
 }
 
-async function once(url: string, init: RequestInit, request: ChatRequest, onText: (t: string) => void, read: (line: string) => string | null, local: boolean, refused?: (r: Response) => ModelError): Promise<string> {
+async function once(url: string, init: RequestInit, request: ChatRequest, onText: (t: string) => void, read: (line: string) => string | null, local: string | null, refused?: (r: Response) => ModelError): Promise<string> {
   // The first reply can be slow while a local model loads into memory.
   const limit = withIdleLimit(request.signal, local ? 90_000 : 40_000);
   const filter = new ThoughtFilter(); let all = '';
@@ -31,15 +34,16 @@ async function once(url: string, init: RequestInit, request: ChatRequest, onText
     if (limit.timedOut()) throw new ModelError('slow', 'The model took too long to answer. Try again, or pick a lighter model in Settings.');
     if (error instanceof ModelError) throw error;
     if (error instanceof SyntaxError || error instanceof z.ZodError) throw new ModelError('bad-reply', 'The model sent an unreadable reply. Please try again.');
-    throw local ? new ModelError('missing', "Ollama isn't running. Start it, or switch to the built-in AI in Settings.") : new ModelError('offline', "I can't reach the online model. Check your internet, or switch to “On this laptop”.");
+    throw local ? new ModelError('missing', `${local} isn't running. Start it, or switch to the built-in AI in Settings.`) : new ModelError('offline', "I can't reach the online model. Check your internet, or switch to “On this laptop”.");
   } finally { limit.done(); }
   if (!all.trim()) throw new ModelError('bad-reply', 'The model sent an empty reply. Please try again.');
   return all;
 }
 
-async function failure(response: Response, local: boolean): Promise<ModelError> {
+async function failure(response: Response, local: string | null): Promise<ModelError> {
   await response.body?.cancel();
-  if (local) return response.status === 404 ? new ModelError('missing', "That Ollama model isn't installed. Pick another one in Settings.") : new ModelError('bad-reply', `Ollama reported a problem (${response.status}).`);
+  if (response.status === 400 || response.status === 422) { const e = new ModelError('bad-reply', 'This model did not accept the question. Please try again, or pick another model in Settings.'); e.shape = true; return e; }
+  if (local) return response.status === 404 ? new ModelError('missing', `That model isn't in ${local} any more. Pick another one in Settings.`) : new ModelError('bad-reply', `${local} reported a problem (${response.status}).`);
   if (response.status === 401 || response.status === 403) return new ModelError('key', 'The online service refused the sign-in. Connect again in Settings.');
   if (response.status === 402) return new ModelError('limit', 'That model needs credits. Pick a free one in Settings.');
   if (response.status === 429) return new ModelError('limit', "You've reached the online model's free limit for now. Wait a little, or switch to “On this laptop”.");
@@ -56,15 +60,19 @@ const good = <T>(shape: z.ZodType<T>, items: unknown): T[] => (Array.isArray(ite
 
 export const OLLAMA = 'http://127.0.0.1:11434';
 
-export function ollama(model: string, base = OLLAMA): Provider {
+/** These think even when they are asked not to. */
+const THINKS = /gpt-oss|deepseek-r1|qwq|magistral|thinking|reason/i;
+export function ollama(model: string, base = OLLAMA, /** Minutes it stays in memory after an answer. */ rest = 10): Provider {
   return {
     id: 'ollama', local: true,
-    chat: (r, onText) => stream(`${base}/api/chat`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, messages: r.messages, stream: true, think: undefined, keep_alive: '10m', format: r.schema, options: { temperature: r.temperature, num_predict: r.maxTokens, num_ctx: 4096 } }) }, r, onText, (line) => {
+    chat: (r, onText) => {
+     const ask = (simple: boolean): RequestInit => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, messages: simple ? withoutSystem(r.messages) : r.messages, stream: true, ...(simple ? {} : { think: false, format: r.schema }), keep_alive: `${rest}m`, options: { temperature: r.temperature, num_predict: r.maxTokens + (THINKS.test(model) ? THINKING_ROOM : 0), num_ctx: 4096 } }) });
+     return stream(`${base}/api/chat`, ask(false), r, onText, (line) => {
       if (!line.trim()) return null;
       const part = ollamaPart.parse(JSON.parse(line));
       if (part.error) throw new ModelError('bad-reply', 'Ollama could not answer that. Please try again.');
       return part.message?.content ?? null;
-    }, true),
+     }, 'Ollama', ask(true)); },
   };
 }
 
@@ -73,21 +81,43 @@ export async function ollamaModels(base = OLLAMA): Promise<string[]> {
   if (!r.ok) return []; return good(z.object({ name: z.string().min(1).max(110) }), ((await list(r)) as { models?: unknown } | null)?.models).map((m) => m.name);
 }
 
+/** One line of a streamed answer in the form that OpenAI started and most model apps use. */
+function event(line: string): z.infer<typeof onlinePart> | null { const data = line.startsWith('data:') ? line.slice(5).trim() : ''; return !data || data === '[DONE]' ? null : onlinePart.parse(JSON.parse(data)); }
+
+/** Model apps that people run on their own computer, at the address they use when nothing was changed. All of them speak like OpenAI. */
+export const APPS = [{ name: 'LM Studio', base: 'http://127.0.0.1:1234/v1' }, { name: 'Jan', base: 'http://127.0.0.1:1337/v1' }, { name: 'llama.cpp', base: 'http://127.0.0.1:8080/v1' }, { name: 'KoboldCpp', base: 'http://127.0.0.1:5001/v1' }, { name: 'GPT4All', base: 'http://127.0.0.1:4891/v1' }];
+const port = (u: string) => { try { return new URL(u).port; } catch { return ''; } };
+export const appName = (base: string): string => APPS.find((a) => port(a.base) === port(base))?.name ?? 'The model app';
+/** Any of those apps. Only used with an address on this computer. */
+export function server(base: string, model: string, rest = 10): Provider {
+  const name = appName(base);
+  return { id: 'server', local: true, chat: (r, onText) => {
+    // LM Studio frees the memory after this many seconds without a question.
+    const ask = (simple: boolean): RequestInit => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, messages: simple ? withoutSystem(r.messages) : r.messages, stream: true, temperature: r.temperature, max_tokens: r.maxTokens + THINKING_ROOM, ...(name === 'LM Studio' && !simple ? { ttl: rest * 60 } : {}), ...(r.schema && !simple ? { response_format: { type: 'json_schema', json_schema: { name: 'answer', strict: true, schema: r.schema } } } : {}) }) });
+    return stream(`${base}/chat/completions`, ask(false), r, onText, (line) => { const part = event(line); if (part?.error) throw new ModelError('bad-reply', `${name} could not answer that. Please try again.`); return part?.choices?.[0]?.delta?.content ?? null; }, name, ask(true));
+  } };
+}
+/** The models an app offers for chatting. Empty when it is not running. */
+export async function serverModels(base: string, patience = 1200): Promise<string[]> {
+  try { const r = await fetch(`${base}/models`, { signal: AbortSignal.timeout(patience), redirect: 'error' }); if (!r.ok) { await r.body?.cancel(); return []; } return good(z.object({ id: z.string().min(1).max(200) }), ((await list(r, 2e6)) as { data?: unknown } | null)?.data).map((m) => m.id).filter((id) => !/embed|whisper|rerank|\btts\b/i.test(id)).slice(0, 100); } catch { return []; }
+}
+/** What people type or paste, as an address: "localhost:1234" is enough. Null when it is not on this computer. */
+export function here(typed: string): string | null { let u = typed.trim().replace(/\/+$/, '').replace(/\/(?:chat\/completions|models)$/, ''); if (/^\d{2,5}$/.test(u)) u = `localhost:${u}`; if (!/^https?:\/\//i.test(u)) u = `http://${u}`; return HERE.test(u) ? u.replace(/^(https?:\/\/)localhost/i, '$1127.0.0.1') : null; }
+
 export function online(options: { base: string; model: string; key: string; noCollection: boolean; onRequest: () => void }): Provider {
   const openRouter = options.base.startsWith('https://openrouter.ai/'), pace: Pace = paceFor(`${options.base} ${options.key}`);
   return {
     id: 'online', local: false,
     chat: (r, onText) => {
-      const body = { model: options.model, messages: r.messages, stream: true, temperature: r.temperature, max_tokens: r.maxTokens,
-        ...(r.schema ? { response_format: { type: 'json_schema', json_schema: { name: 'answer', strict: true, schema: r.schema } } } : {}),
-        ...(openRouter ? { provider: { data_collection: options.noCollection ? 'deny' : 'allow' }, reasoning: { effort: 'low', exclude: true } } : {}) };
-      return stream(`${options.base}/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${options.key}` }, body: JSON.stringify(body) }, r, onText, (line) => {
-        if (!line.startsWith('data:')) return null;
-        const data = line.slice(5).trim(); if (!data || data === '[DONE]') return null;
-        const part = onlinePart.parse(JSON.parse(data));
+      // The privacy choice stays in both, whatever else is left out.
+      const ask = (simple: boolean): RequestInit => ({ method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${options.key}` }, body: JSON.stringify({ model: options.model, messages: simple ? withoutSystem(r.messages) : r.messages, stream: true, ...(simple ? {} : { temperature: r.temperature }), max_tokens: r.maxTokens + THINKING_ROOM,
+        ...(r.schema && !simple ? { response_format: { type: 'json_schema', json_schema: { name: 'answer', strict: true, schema: r.schema } } } : {}),
+        ...(openRouter ? { provider: { data_collection: options.noCollection ? 'deny' : 'allow' }, ...(simple ? {} : { reasoning: { effort: 'low', exclude: true } }) } : {}) }) });
+      return stream(`${options.base}/chat/completions`, ask(false), r, onText, (line) => {
+        const part = event(line); if (!part) return null;
         if (part.error) throw Number(part.error.code) === 429 ? pace.refused(options.model, 20_000) : new ModelError('busy', 'The online model stopped part-way. Please try again.');
         return part.choices?.[0]?.delta?.content ?? null;
-      }, false, () => { pace.ask(options.model, openRouter && options.model.endsWith(':free')); options.onRequest(); }, (r) => pace.refused(options.model, waitFrom(r.headers)));
+      }, null, ask(true), () => { pace.ask(options.model, openRouter && options.model.endsWith(':free')); options.onRequest(); }, (r) => pace.refused(options.model, waitFrom(r.headers)));
     },
   };
 }

@@ -3,8 +3,8 @@
  * Each asks one question at a time and can be stopped with "never mind". Pure functions: the conversation service does what they decide.
  * Why these two: noticing good things and "when it is X, I will do Y" plans are among the better tested small exercises.
  */
-export type Flow = { kind: 'checkin'; step: 0 | 1 | 2; mood: number; good: string } | { kind: 'plan'; step: 0 | 1 | 2; goal: string; first: string };
-export type Result = { do: 'checkin'; mood: number; good: string; next: string } | { do: 'plan'; goal: string; first: string; when: string };
+export type Flow = { kind: 'checkin'; step: 0 | 1 | 2; mood: number; good: string } | { kind: 'plan'; step: 0 | 1 | 2; goal: string; first: string } | { kind: 'day'; when: 'today' | 'tomorrow'; /** Things that still need a time. */ left: string[]; asked: boolean };
+export type Result = { do: 'checkin'; mood: number; good: string; next: string } | { do: 'plan'; goal: string; first: string; when: string } | { do: 'day'; said: string; when: 'today' | 'tomorrow' };
 export interface Turn { flow: Flow | null; say: string; options?: string[]; result?: Result }
 
 export const MOODS = ['Great', 'Good', 'Okay', 'Low', 'Very low'];
@@ -16,13 +16,16 @@ const tidy = (t: string) => t.trim().replace(/\s+/g, ' ').replace(/[.!]+$/, '').
 export function wantsFlow(text: string): Flow | null {
   const t = text.trim().replace(/[’‘]/g, "'"); if (t.split(/\s+/).length > 18 || /^(?:what|why|how)\b/i.test(t)) return null;
   if (/\b(?:(?:daily|evening) (?:reflection|review|check-?in)|reflect (?:with me|on my day)|look(?:ing)? back on (?:my|the) day|(?:three|my|some|share) good things|good things (?:exercise|today|from today|about today)|(?:gratitude|thankful) (?:exercise|time|practice|check)|mood check|(?:let's|can we|do a|start a|i want to) (?:do a )?check-?in|end my day|wrap up my day)\b/i.test(t)) return { kind: 'checkin', step: 0, mood: 3, good: '' };
-  const p = /\b(?:help me (?:to )?plan|^(?:(?:can|could) you |please )?plan(?= (?:my|the|for|this|today|tomorrow)\b)|(?:let's|can we|i want to|i need to) plan|make (?:me )?a plan (?:for|to|about)|plan with me|help me (?:start|get started (?:with|on))|i have a (?:new )?goal)\b[:,]?\s*(.*)$/i.exec(t); return p ? { kind: 'plan', step: 0, goal: tidy(p[1]!.replace(/^(?:for|to|about|on|with)\s+/i, '')), first: '' } : null;
+  const p = /\b(?:help me (?:to )?plan|^(?:(?:can|could) you |please )?plan(?= (?:my|the|for|this|today|tomorrow)\b)|(?:let's|can we|i want to|i need to) plan|make (?:me )?a plan (?:for|to|about)|plan with me|help me (?:start|get started (?:with|on))|i have a (?:new )?goal)\b[:,]?\s*(.*)$/i.exec(t); if (p && /^(?:for )?(?:(?:my|the|this) )?(?:whole |entire )?(?:day|today|tomorrow|morning|afternoon|evening|tasks?|work ?day|schedule)(?: (?:today|tomorrow|please|for me|for (?:today|tomorrow)))*[.!? ]*$/i.test(p[1]!)) return { kind: 'day', when: /tomorrow/i.test(p[1]!) ? 'tomorrow' : 'today', left: [], asked: false };
+  return p ? { kind: 'plan', step: 0, goal: tidy(p[1]!.replace(/^(?:for|to|about|on|with)\s+/i, '')), first: '' } : null;
 }
 export function begin(f: Flow): Turn {
+  if (f.kind === 'day') return { flow: { ...f, asked: true }, say: `Let’s do it! What is on your plate ${f.when}? Tell me everything in one go, in any order. I’ll sort it.` };
   if (f.kind === 'checkin') return { flow: f, say: 'Let’s look back for a minute. How was today?', options: MOODS };
   return f.goal && !/^(?:something|it|this|that|a goal|my goal)$/i.test(f.goal) ? { flow: { ...f, step: 1 }, say: `Good idea: ${f.goal.replace(/\bmy\b/gi, 'your')}. What is the very first small step? Something you could do in ten minutes.` } : { flow: { ...f, goal: '' }, say: 'I like plans! What do you want to get done?' };
 }
 export function next(f: Flow, text: string): Turn {
+  if (f.kind === 'day') return { flow: null, say: '', result: { do: 'day', said: text, when: f.when } };
   if (f.kind === 'checkin') {
     if (f.step === 0) { const mood = moodOf(text) ?? 3; return { flow: { ...f, mood, step: 1 }, say: `${mood <= 2 ? 'I’m sorry it was a hard one. Thank you for telling me.' : mood === 3 ? 'An okay day is still a day done.' : 'I love that!'} Tell me up to three good things from today. Tiny ones count.` }; }
     if (f.step === 1) { const good = none(text) ? '' : tidy(text); return { flow: { ...f, good, step: 2 }, say: `${good ? 'Those are worth keeping.' : 'That’s okay. Some days are like that.'} What is the one thing that matters most tomorrow?`, options: ['Nothing for now'] }; }

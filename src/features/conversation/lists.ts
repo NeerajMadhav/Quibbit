@@ -9,7 +9,7 @@ import type { Reminder } from '../../shared/types.ts';
 import { describeTime, parseRequest } from '../reminders/parse.ts';
 
 export type Kind = 'reminder' | 'todo' | 'note';
-export type ListRequest = { do: 'show'; what: Kind | 'all'; today: boolean; tomorrow?: boolean; /** A weekday by name. */ day?: string } | { do: 'clear' } | { do: 'has'; words: string } | { do: 'when'; words: string } | { do: 'find'; words: string } | { do: 'done'; words: string; sure: boolean } | { do: 'remove'; what: Kind; words: string; which: 'last' | 'next' | 'all' | ''; /** They did not say what kind of thing it is. */ loose?: true } | { do: 'move'; words: string; time: string; /** Exactly this one. */ id?: number };
+export type ListRequest = { do: 'show'; what: Kind | 'all'; today: boolean; tomorrow?: boolean; /** A weekday by name. */ day?: string } | { do: 'clear' } | { do: 'has'; words: string } | { do: 'when'; words: string } | { do: 'find'; words: string } | { do: 'done'; words: string; sure: boolean } | { do: 'remove'; what: Kind; words: string; which: 'last' | 'next' | 'all' | ''; /** They did not say what kind of thing it is. */ loose?: true } | { do: 'move'; words: string; time: string; /** Exactly this one. */ id?: number } | { do: 'edit'; words: string; to: string; /** They said that it is a to-do. */ sure: boolean };
 export interface Answer { say: string; options?: string[]; /** Runs after a clear yes. */ confirm?: { run: () => string; /** What to say after a no. */ no?: string }; changed?: ('reminders' | 'todos' | 'notes')[]; /** Its own sound and picture. */ sign?: 'tick' | 'moved' | 'gone' | 'todo' }
 
 const NOUN = "(reminders?|alarms?|timers?|to-?dos?|to do(?:s| items?)?|tasks?|notes?)", LIST = "(?:(?:to-?do|to do|task|shopping|grocery) )?list";
@@ -17,7 +17,7 @@ const kindOf = (w: string): Kind => (/^(?:rem|al|tim)/.test(w) ? 'reminder' : /^
 const strip = (t: string) => t.trim().replace(/^["“”']+|["“”']+$/g, '').trim();
 
 export function listRequest(text: string): ListRequest | null {
-  const t = text.toLowerCase().replace(/[’‘]/g, "'").replace(/[“”"]/g, '').replace(/[.!?]+$/, '').replace(/\s+/g, ' ').trim().replace(/^(?:(?:can|could|would|will) you |please |hey |ok |okay |so |and |quibbit,? )+/, '').replace(/,? (?:please|for me|now)$/, ''); if (t.length > 160) return null; let m;
+  const t = text.toLowerCase().replace(/[’‘]/g, "'").replace(/[“”"]/g, '').replace(/[.!?]+$/, '').replace(/\s+/g, ' ').trim().replace(/^(?:(?:can|could|would|will) you |please |hey |ok |okay |so |and |quibbit,? )+/, '').replace(/,? (?:please|for me|now)$/, ''); if (t.length > 160) return null; let m; const plain = text.replace(/[’‘]/g, "'").replace(/[“”"]/g, '').replace(/[.!?]+$/, '').replace(/\s+/g, ' ').trim().replace(/^(?:(?:can|could|would|will) you |please |hey |ok |okay |so |and |quibbit,? )+/i, '').replace(/,? (?:please|for me|now)$/i, '');
   if ((m = /^(?:when|what time|what day)(?:'s| is| are| does) (?:my |the |our )(.{2,50}?)(?: (?:start|begin|leave|again))?$/.exec(t)) && !/\b(?:reminder|alarm)s?$/.test(m[1]!)) return { do: 'when', words: strip(m[1]!) };
   if (/^(?:my )?(?:(?:to-?do|shopping|grocery|task) )?(?:list|to-?dos)$/.test(t)) return { do: 'show', what: 'todo', today: false };
   if ((m = /^(?:did i (?:already )?(?:add|put|write down|save)|is|are|do i (?:already )?have|have i (?:added|got)) (?:the |my |a |an )?(.{2,60}?)(?: (?:already )?(?:to|on|in) (?:my |the )?(?:[\w-]+ )?list)?(?: (?:already|yet))?$/.exec(t)) && (/^(?:did i|have i added)/.test(t) || /\blist\b/.test(t))) return { do: 'has', words: strip(m[1]!) };
@@ -34,8 +34,10 @@ export function listRequest(text: string): ListRequest | null {
   if (/^what(?:'s| is) (?:coming up|next|planned|on my (?:schedule|calendar|agenda|plate))(?: (?:for )?(?:me|today))?$|^what do i have (?:planned )?(?:for )?today$|^(?:do i have|have i got) anything (?:planned|coming up|to do)?(?: ?(?:for )?today)?$/.test(t)) return { do: 'show', what: 'all', today };
   if ((m = /^(?:find|search(?: for)?|show(?: me)?|open|read(?: me)?|where(?:'s| is)|what(?:'s| is| does| was)(?: in| on)?|look for)(?: (?:my|the|a|that))? ?(?:notes? (?:about|on|for|with|of|called|named|say(?:s|ing)?(?: about)?) (.+?)(?: say)?|(.{2,40}?) notes?)$/.exec(t)) && !/^(?:last|latest|newest|all|my|the|any|new)$/.test((m[1] ?? m[2])!)) return { do: 'find', words: strip((m[1] ?? m[2])!) };
   if ((m = /^(?:mark|set|tick|check) (.+?) (?:as |off as )?(?:done|finished|complete|completed|off)$/.exec(t) ?? /^(?:check|tick|cross) off (.+)$/.exec(t))) return { do: 'done', words: thing(m[1]!), sure: true };
-  if ((m = /^(?:i(?:'ve| have)? |i'm )?(?:just |already )?(?:finished|completed|done with|did|bought|booked|called|paid|sent|cleaned|fixed|submitted|ordered|washed|packed|printed|emailed|returned|picked up) (.{2,80})$/.exec(t))) return { do: 'done', words: thing(m[1]!), sure: false };
+  if ((m = /^(?:i(?:'ve| have)? |i'm )?(?:just |already )?(?:finished|completed|done with|did(?! (?:i|you|we|he|she|they)\b.*\b(?:finish|send|call|pay|buy|do|practi[cs]e|book|complete)\b)|bought|booked|called|paid|sent|cleaned|fixed|submitted|ordered|washed|packed|printed|emailed|returned|picked up) (.{2,80})$/.exec(t))) return { do: 'done', words: thing(m[1]!), sure: false };
   if ((m = /^(?:change|move|reschedule|postpone|push|shift|update) (?:my |the |that )?(.*?) ?\b(?:reminder|alarm)\b(?: (?:about|for|to) (.+?))? (?:to|till|until) (.+)$/.exec(t))) return { do: 'move', words: `${m[1] ?? ''} ${m[2] ?? ''}`.trim(), time: m[3]! };
+  // "Change milk to curd", "update the to-do milk to oat milk", "replace milk with curd in my list". The new words keep their capitals.
+  if ((m = /^(?:change|rename|edit|update|replace|correct|swap)\s+(?:my |the )?(?:(to-?do|task|item)\s+(?:about |called |named )?)?(.{2,80}?)(?:\s+(?:to-?do|task|item))?\s+(?:to|with|into|for|as)\s+(.{2,200}?)(?:\s+(?:in|on|from) (?:my |the )?(?:[\w-]+ )?list)?$/i.exec(plain)) && !/\b(?:reminder|alarm|volume|voice|look|size|mode|theme|name)\b/i.test(m[2]!)) return { do: 'edit', words: strip(m[2]!), to: strip(m[3]!), sure: Boolean(m[1]) || /\blist$/i.test(plain) };
   const del = '(?:delete|remove|cancel|clear|erase|drop|get rid of|turn off|take)';
   if ((m = new RegExp(`^${del} (.+?) (?:from|off) (?:my |the )?${LIST}$`).exec(t))) return { do: 'remove', what: 'todo', words: strip(m[1]!.replace(/^(?:the|my) /, '')), which: '' };
   if (new RegExp(`^${del} (?:all |everything (?:on|from|in) )?(?:of )?(?:my |the )?(?:whole )?${LIST}$`).test(t)) return { do: 'remove', what: 'todo', words: '', which: 'all' };
@@ -59,6 +61,12 @@ const EVERY: Record<Reminder['repeat'], string> = { none: '', daily: ', every da
 export function answerList(r: ListRequest, d: { notes: NoteService; reminders: ReminderService }, now: number): Answer | null {
   const { notes, reminders } = d, end = new Date(now).setHours(24, 0, 0, 0), open = () => notes.todos().filter((t) => !t.done);
   if (r.do === 'clear') { const gone = notes.todos().filter((t) => t.done); if (!gone.length) return { say: 'Nothing on your list is ticked off yet.' }; notes.together(`${gone.length} finished ${gone.length === 1 ? 'thing' : 'things'} restored`, () => gone.forEach((t) => notes.deleteTodo(t.id))); return { say: `Cleared ${gone.length} finished ${gone.length === 1 ? 'thing' : 'things'}. ${open().length ? `${open().length} left to do.` : 'Your list is empty now.'}`, changed: ['todos'], sign: 'gone' }; }
+  if (r.do === 'edit') {
+    const hit = matching(open(), r.words, (x) => x.text); if (!hit.length) return r.sure ? { say: `I can’t find “${r.words}” on your list. Say “add ${r.to}” to put it there.` } : null; if (hit.length > 1) return { say: 'Which one do you mean?', options: hit.slice(0, 4).map((x) => `Change the to-do ${x.text} to ${r.to}`) };
+    // "Buy milk", changed to "curd", is still something to buy.
+    const old = hit[0]!.text, verb = /^(Buy|Get|Order) /.exec(old)?.[1], to = verb && !/\s/.test(r.to) && !new RegExp(`\\b${verb}\\b`, 'i').test(r.words) ? `${verb} ${low(r.to)}` : r.to[0]!.toUpperCase() + r.to.slice(1), id = hit[0]!.id;
+    notes.editTodo(id, to); notes.remember('To-do changed back', () => notes.editTodo(id, old)); return { say: `Updated: “${old}” is now “${to}”.`, changed: ['todos'], sign: 'tick' };
+  }
   if (r.do === 'when') { const at = byWords(reminders.list(), r.words, now); return at.length ? { say: `${at.slice(0, 3).map((x) => `${describeTime(x.dueAt, now)}${EVERY[x.repeat]}: ${low(x.message)}`).join('. ')}.` } : null; }
   if (r.do === 'has') { const hit = matching(notes.todos(), r.words, (x) => x.text), at = hit.length ? [] : byWords(reminders.list(), r.words, now); return { say: hit.length ? `Yes, “${hit[0]!.text}” is on your list${hit[0]!.done ? ', and it is done' : ''}.` : at.length ? `Yes, as a reminder: ${low(describeTime(at[0]!.dueAt, now))}, ${low(at[0]!.message)}.` : `No, I don’t see “${r.words}” there. Say “add ${r.words}”, and I’ll put it on your list.` }; }
   if (r.do === 'show') {
@@ -79,7 +87,7 @@ export function answerList(r: ListRequest, d: { notes: NoteService; reminders: R
     if (hit.length === 1 && / and /i.test(hit[0]!.text)) { const said = new Set(tokens(r.words)); if (hit[0]!.text.split(/ and /i).some((half) => !tokens(half).some((w) => said.has(w)))) return { say: `“${hit[0]!.text}” is one thing on your list. Is all of it done?`, options: [`Mark ${hit[0]!.text} as done`, 'Not yet'] }; }
     if (hit.length === 1) { const t = hit[0]!; notes.toggleTodo(t.id); notes.remember('Back on your list', () => { if (notes.todos().find((x) => x.id === t.id)?.done) notes.toggleTodo(t.id); }); return { say: `Well done! I ticked off “${t.text}”.`, changed: ['todos'], sign: 'tick' }; }
     if (hit.length > 1) return { say: 'Which one did you finish?', options: hit.slice(0, 4).map((x) => `Mark ${x.text} as done`) };
-    if (rung.length === 1) { reminders.act(rung[0]!.id, 'done'); return { say: `Done with “${rung[0]!.message}”.`, changed: ['reminders'] }; }
+    if (rung.length === 1) { reminders.act(rung[0]!.id, 'done'); return { say: `Done with “${rung[0]!.message}”.`, changed: ['reminders'], sign: 'tick' }; }
     return r.sure ? { say: `I can’t find “${r.words}” on your list.` } : null;
   }
   if (r.do === 'move') {

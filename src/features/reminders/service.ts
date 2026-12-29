@@ -7,13 +7,22 @@ import type { Reminder, Repeat } from '../../shared/types.ts';
 import { nextRepeat, noteText } from './parse.ts';
 
 const toReminder = (r: Row): Reminder => ({ id: r.id, message: r.message, dueAt: r.due_at, repeat: r.repeat, state: r.state, noteId: r.note_id });
+const MINUTE = 60_000;
+/** An alarm or a timer has nothing to get ready for, and an early nudge is a heads-up itself. */
+const NO_HEADS_UP = /^(?:your time is up|wake up|alarm)\b|\(in \d+ minutes\)$/i;
+/** Says "get ready" before the time. `minutes` is 0 when off. `show` returns false when it cannot be seen now, and is then asked again. */
+export interface Ahead { minutes: () => number; show: (soon: Reminder[], minutes: number, must: boolean) => boolean }
+/** When the heads-up belongs. One that was set shortly before gets a shorter one, or none, so it never comes right after setting it. */
+export function headsUpAt(dueAt: number, setAt: number, minutes: number): number | null {
+  if (!minutes) return null; const room = dueAt - setAt; return room >= (minutes + 2) * MINUTE ? dueAt - minutes * MINUTE : minutes > 5 && room >= 7 * MINUTE ? dueAt - 5 * MINUTE : null;
+}
 /** Re-checking at least this often catches sleep, clock changes and time-zone travel. */
 const RECHECK = 15_000;
 
 export class ReminderService {
   private timer: ReturnType<typeof setTimeout> | null = null;
-  private db: Db; private announce: (due: Reminder[], missed: boolean) => void; private now: () => number;
-  constructor(db: Db, announce: (due: Reminder[], missed: boolean) => void, now: () => number = Date.now) { this.db = db; this.announce = announce; this.now = now; }
+  private db: Db; private announce: (due: Reminder[], missed: boolean) => void; private now: () => number; private ahead: Ahead | null;
+  constructor(db: Db, announce: (due: Reminder[], missed: boolean) => void, now: () => number = Date.now, ahead: Ahead | null = null) { this.ahead = ahead; this.db = db; this.announce = announce; this.now = now; }
 
   list(): Reminder[] { return this.db.prepare("SELECT * FROM reminders WHERE state IN ('scheduled','due') ORDER BY due_at").all().map(toReminder); }
   get(id: number): Reminder { const r = this.db.prepare('SELECT * FROM reminders WHERE id = ?').get(id); if (!r) throw new Error('That reminder no longer exists.'); return toReminder(r as Row); }
@@ -23,8 +32,8 @@ export class ReminderService {
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     let id = input.id, day: number | null = input.repeat === 'monthly' ? input.monthDay ?? new Date(input.dueAt).getDate() : null;
     // Changing only the words of a monthly reminder keeps the day it really belongs to.
-    if (id) { const was = this.get(id); if (day && was.repeat === 'monthly' && was.dueAt === input.dueAt) day = this.day(id) ?? day; this.db.prepare("UPDATE reminders SET message=?, due_at=?, repeat=?, time_zone=?, day=?, state='scheduled' WHERE id=?").run(input.message, input.dueAt, input.repeat, zone, day, id); }
-    else id = Number(this.db.prepare("INSERT INTO reminders (message, due_at, time_zone, repeat, state, note_id, day) VALUES (?,?,?,?,'scheduled',?,?)").run(input.message, input.dueAt, zone, input.repeat, input.noteId ?? null, day).lastInsertRowid);
+    if (id) { const was = this.get(id); if (day && was.repeat === 'monthly' && was.dueAt === input.dueAt) day = this.day(id) ?? day; this.db.prepare("UPDATE reminders SET message=?, due_at=?, repeat=?, time_zone=?, day=?, state='scheduled', set_at=CASE WHEN due_at=? THEN set_at ELSE ? END WHERE id=?").run(input.message, input.dueAt, input.repeat, zone, day, input.dueAt, this.now(), id); }
+    else id = Number(this.db.prepare("INSERT INTO reminders (message, due_at, time_zone, repeat, state, note_id, day, set_at) VALUES (?,?,?,?,'scheduled',?,?,?)").run(input.message, input.dueAt, zone, input.repeat, input.noteId ?? null, day, this.now()).lastInsertRowid);
     const saved = this.get(id); this.keepNote(saved, false); this.schedule(); return saved;
   }
   /** The note made together with a reminder tells its time, so it changes with it. A note someone has written in is left alone. */
@@ -34,18 +43,19 @@ export class ReminderService {
 
   private day(id: number): number | undefined { return ((this.db.prepare('SELECT day FROM reminders WHERE id=?').get(id) as Row | undefined)?.day as number | null) ?? undefined; }
 
-  act(id: number, action: 'done' | 'snooze' | 'later' | 'cancel'): void {
+  act(id: number, action: 'done' | 'snooze' | 'later' | 'tonight' | 'cancel'): void {
     const r = this.get(id), now = this.now();
     if (action === 'cancel') { this.db.prepare("UPDATE reminders SET state='cancelled' WHERE id=?").run(id); this.keepNote(r, true); }
     else if (action === 'done') {
       if (r.repeat === 'none') this.db.prepare("UPDATE reminders SET state='done' WHERE id=?").run(id);
       else this.db.prepare("UPDATE reminders SET state='scheduled', due_at=? WHERE id=?").run(nextRepeat(r.dueAt, r.repeat, now, this.day(id)), id);
     } else {
-      const wait = action === 'snooze' ? 10 * 60_000 : 2 * 3_600_000;
-      if (r.repeat === 'none') this.db.prepare("UPDATE reminders SET state='scheduled', due_at=? WHERE id=?").run(now + wait, id);
+      /* Late in the evening, "tonight" is only an hour away. */ const wait = action === 'snooze' ? 10 * 60_000 : action === 'later' ? 2 * 3_600_000 : Math.max(new Date(now).setHours(20, 0, 0, 0) - now, 3_600_000);
+      /* Put off for ten minutes, it needs no second heads-up. */ const told = action === 'snooze' ? now + wait : 0;
+      if (r.repeat === 'none') this.db.prepare("UPDATE reminders SET state='scheduled', due_at=?, set_at=?, told_for=? WHERE id=?").run(now + wait, now, told, id);
       else { // Keep the repeating time unchanged; the snooze becomes a one-off copy.
         this.db.prepare("UPDATE reminders SET state='scheduled', due_at=? WHERE id=?").run(nextRepeat(r.dueAt, r.repeat, now, this.day(id)), id);
-        this.save({ message: r.message, dueAt: now + wait, repeat: 'none' });
+        const copy = this.save({ message: r.message, dueAt: now + wait, repeat: 'none' }); this.told(copy.id, told);
       }
     }
     this.schedule();
@@ -68,6 +78,18 @@ export class ReminderService {
     all = [...waiting, ...due].map((r) => ({ ...r, state: 'due' as const })); read = true;
     } finally { this.schedule(!read); }
     if (all.length) this.announce(all, starting || all.some((r) => now - r.dueAt > 120_000));
+    this.lookAhead(now);
+  }
+  private told(id: number, dueAt: number): void { this.db.prepare('UPDATE reminders SET told_for=? WHERE id=?').run(dueAt, id); }
+  /** The heads-up. It is marked only after it was really shown, because the reminder itself still comes on time. */
+  private lookAhead(now: number): void {
+    const minutes = this.ahead?.minutes() ?? 0; if (!minutes) return; const near: { r: Reminder; since: number }[] = [];
+    for (const row of this.db.prepare("SELECT * FROM reminders WHERE state='scheduled' AND due_at > ? AND due_at <= ? AND told_for <> due_at ORDER BY due_at").all(now + MINUTE / 2, now + minutes * MINUTE) as Row[]) {
+      const r = toReminder(row), at = headsUpAt(r.dueAt, row.set_at as number, minutes); if (at === null || at > now) continue;
+      if (NO_HEADS_UP.test(r.message) || this.nudgeOf(r)) this.told(r.id, r.dueAt); else near.push({ r, since: now - at });
+    }
+    if (!near.length) return; const first = near[0]!.r.dueAt, group = near.filter((n) => n.r.dueAt - first < MINUTE);
+    if (this.ahead!.show(group.map((n) => n.r), Math.max(1, Math.round((first - now) / MINUTE)), group.some((n) => n.since > 2 * MINUTE))) for (const n of group) this.told(n.r.id, n.r.dueAt);
   }
 
   private schedule(failed = false): void {

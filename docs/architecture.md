@@ -3,7 +3,7 @@
 ```
 otter window ─┐                       ┌─ listening process (voice detection, Whisper)
               ├─ checked calls ─ main ─┼─ speaking process (Kokoro)
-panel window ─┘                       ├─ AI process (llama.cpp), or Ollama, or online
+panel window ─┘                       ├─ AI process (llama.cpp), or Ollama, LM Studio and other model apps, or online
                                       └─ document process (one per file)
 ```
 
@@ -12,7 +12,7 @@ The main process owns all data and decisions. Heavy work runs in helper processe
 | Folder | What it owns |
 |---|---|
 | `src/main` | Starting up, windows, security, live voice. `platform.ts` is the only place that knows about Windows, Mac and Linux |
-| `src/features` | One folder per ability: reminders, notes, conversation, coach, documents, memory, history, pet, care, focus, growth, report. No Electron here, so each can be tested alone |
+| `src/features` | One folder per ability: reminders, notes, conversation, coach, documents, memory, history, pet (with its diary), care, focus, growth, report, insight. No Electron here, so each can be tested alone |
 | `src/ai` | Model connections, prompts, privacy rules (`router.ts`) and safety checks (`guard.ts`) |
 | `src/speech` | Listening, speaking, pronunciation and turn-taking |
 | `src/storage` | The SQLite file, upgrades and backups |
@@ -22,6 +22,8 @@ The main process owns all data and decisions. Heavy work runs in helper processe
 ## How a message is handled
 
 `conversation/service.ts` tries these in order and stops at the first match: distress, safety check, an answer to an open question or guided talk, quiz answer, memory requests, focus, wishes (`wishes.ts`), care, questions about English (`english.ts`), questions about the otter (`self.ts`), small talk (`small.ts`), a missing detail (`clarify.ts`), requests (`split.ts`, one or many), long text (`long.ts`), guided talks (`growth/flows.ts`), recall (`memory/archive.ts`), reports, new name, trick or feeling (`fun.ts`), practice topic, quick game. Only what is left goes to the AI.
+
+`conversation/thread.ts` keeps what the chat was in the middle of (open question, plan, quiz, more to tell) in the `thread` row of the settings table after every message. A restart loads it. After three hours it is put aside until someone says "continue". A question to delete something is never kept.
 
 `conversation/lists.ts` answers requests about saved things (show, tick off, move, remove). `conversation/split.ts` turns one sentence with several times or days into several reminders.
 
@@ -47,9 +49,17 @@ All of it is found by rules in `memory/digest.ts`. No model writes a summary, so
 
 `side` says what it holds on to. Each side has its own choices: the floor in `choose`, walls and the top in `aloftNext`, and tricks you ask for in `trick`. `fits` in `shared/body.ts` is the last check: a feeling that needs two free paws becomes holding on. To add an action for a side, add it there and give it a weight. High up, its words are placed below it. For a real conversation or a reminder it comes down.
 
-`shared/looks.ts` is the list of the six looks and their 25 things each, and decides from the settings, the date and the time zone what it wears now. `renderer/shared/things.ts` holds the drawings, one per thing, under the same id. Both heads call the same hat and scarf functions, so every pose has them. A new thing is one line in each file. `snow` and `play` are stories: their time starts at 0 when the mood begins, unlike the other moods.
+`shared/looks.ts` is the list of the six looks and their 40 things each, and decides from the settings, the date and the time zone what it wears now. `renderer/shared/things.ts` holds the drawings, one per thing, under the same id. Both heads call the same hat and scarf functions, so every pose has them. A new thing is one line in each file. `snow` and `play` are stories: their time starts at 0 when the mood begins, unlike the other moods.
 
 ## Movement and the ball
+
+`features/pet/typing.ts` notices typing from the system's idle time and the resting pointer, never from keys. `Behaviour.aside` then walks to the place `beside` gives, at most once in 45 seconds, and `pet.ts` rolls the ball there too. `main/panes.ts` asks Windows for window rectangles only, through one small PowerShell helper, and `features/pet/edges.ts` turns them into tops and sides to climb. Without them (Mac, Linux, or not allowed) the otter uses the screen alone.
+
+`renderer/shared/antics.ts` holds what makes each thing its own: how every toy and friend moves, the trail behind each look, the celebrations and the small idle habits. `core.cheer(kind)` picks the celebration, and variants take turns. While Quibbit's window is hidden or behind another, its edge does not count as a ledge, so the otter never stands on air.
+
+`shared/colors.ts` works out every colour of a theme from one hue, and `tests/unit/colors.test.ts` checks that each is readable. `renderer/shared/colors.ts` paints a window with it.
+
+The voice target `along` hears the computer and the room. `windows.ts` allows computer sound only while it runs, and offers the otter's own window as the picture, so the screen is never captured. The words go to `conversation/overheard.ts` and never to the part that handles requests.
 
 `pet/game.ts` holds the rules of the ball game: when it notices the ball, runs, jumps, catches, gets tired and throws back. `Behaviour.together` decides if there is time to play. A talk, a reminder, focus or quiet always comes first.
 
@@ -69,7 +79,23 @@ Helpers start when the person turns to the otter and stop after a rest: `REST_AF
 
 ## How small models are handled
 
-`ai/shape.ts` checks each sentence before it is shown and drops help-desk talk, repeats and talk about being an AI. Times, dates and sums come from `conversation/facts.ts`, never from the model.
+`ai/shape.ts` checks each sentence before it is shown and drops help-desk talk, repeats and talk about being an AI. Times, dates and sums come from `conversation/facts.ts`, never from the model. `tiny()` in `ai/provider.ts` tells very small models by their name or file size, and `router.status().basic` is asked again for every message, so changing the model works at once. `providers/http.ts` repeats a refused request once in a simpler form. `conversation/knowledge.ts` holds checked answers to common questions, used with the small built-in model only. `above()` in `main/core.ts` decides how much of an answer shows over the otter.
+
+## How it finds things
+
+`conversation/find.ts` reads a question (`findRequest`), searches reminders, to-dos, notes, documents, practice and facts (`find`), and says what it found (`tell`). It runs before anything that saves, so a question is never stored as a reminder. When it is not sure that something saved is meant, it speaks up only if it found something. `coach/answers.ts` does the same for practice. A new kind of saved thing needs a name in `Shelf` and one line in `find`.
+
+## How it grows
+
+`growth/bond.ts` counts what really happened, fades favourites over 30 days, keeps taught phrases, and lists what it understands. Growing changes what it knows and does, never its size.
+
+## What it costs
+
+`main/power.ts` measures and cleans up. `core.saving` is the one answer to "save battery now?". Moving its see-through window costs most, so `place` in `main/pet.ts` skips steps nobody can see, and `renderer/shared/paint.ts` skips pictures that did not change.
+
+**Kept answers.** `src/ai/cache.ts` keeps AI answers to general questions, practice briefs and topic ideas in the `answers` table. It never keeps anything with personal words, memories, documents or things that change, such as news. The question is stored as a fingerprint only. An answer used once leaves after 14 days, one used more often after 60, and there are at most 300. Saying "that is wrong", clearing the chat or cleaning up removes them. When no model answers, a kept answer from another model is used, and after that the fixed rules.
+
+**AI in practice.** `ModelRouter.places` lists the models that may answer now, the chosen one first. A small model only asks a question about what was said, checked by `askedAbout`. Briefs, corrections and ideas need a bigger one.
 
 ## Add something
 

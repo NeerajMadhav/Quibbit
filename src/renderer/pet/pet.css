@@ -1,29 +1,35 @@
-:root { font-family: 'Segoe UI Variable Text', 'Segoe UI', -apple-system, 'Ubuntu', system-ui, sans-serif; color: #12302f; }
+:root { color-scheme: light dark; --card: light-dark(#fff, #142b2a); --field: light-dark(#f6faf9, #0f2222); --ink: light-dark(#12302f, #e6f1ee); --soft: light-dark(#48645f, #a3bfb9); --line: light-dark(#d5e4e0, #2b4a47); --kelp: light-dark(#0f6b5e, #6fd0bd); --onkelp: light-dark(#fff, #0b2421); --tint: light-dark(#d9eae6, #1f403d); --edge: light-dark(#33201a, #4b7a73); --coral: light-dark(#b93c1f, #ff9a80);
+  font-family: 'Segoe UI Variable Text', 'Segoe UI', -apple-system, 'Ubuntu', system-ui, sans-serif; color: var(--ink); background: transparent; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none; }
 body { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
 /* Near the top of the screen the bubble and buttons hang below the otter. */
 body.below { flex-direction: column-reverse; } body.below #stage { margin: 8px 0 0; }
-#stage { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-bottom: 8px; max-width: 100%; }
+/* The stage takes what is left beside the otter. The words shrink and scroll first, so the buttons are always there. */
+#stage { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-bottom: 8px; max-width: 100%; flex: 0 1 auto; min-height: 0; } #stage > * { flex: none; }
 #body { position: relative; flex: none; line-height: 0; }
-canvas { cursor: grab; transform-origin: 50% 50%; }
+/* The picture is larger than the otter, so what stands beside it is whole. Words and buttons stay in front of that room. */
+canvas { position: absolute; cursor: grab; } #stage { position: relative; z-index: 1; }
 canvas:active { cursor: grabbing; }
 /* The vine is let down from the top of the screen and turns together with the otter. */
 #vine { position: absolute; left: calc(50% - 3px); top: 0; width: 6px; transform-origin: 50% 0; background: repeating-linear-gradient(#4f9a80 0 10px, #3f8069 10px 14px); border-radius: 0 0 3px 3px; }
 #vine::before, #vine::after { content: ''; position: absolute; width: 12px; height: 7px; background: #6bb598; border-radius: 0 100% 0 100%; }
 #vine::before { left: 5px; top: 58%; } #vine::after { right: 5px; top: 78%; transform: scaleX(-1); }
 /* Placed from the middle of the otter, so it can sit on any edge. */
-#bubble { position: relative; width: max-content; max-width: 330px; padding: 11px 14px; background: #fffdf8; border: 2px solid #33201a; border-radius: 14px; font-size: 14px; line-height: 1.4; }
-#bubble p { margin: 0; max-height: 100px; overflow-y: auto; overflow-wrap: anywhere; }
-#bubble .time { color: #8a3a22; font-weight: 600; font-size: 13px; }
-#bubble .title { font-size: 16px; font-weight: 650; max-height: 68px; }
+#stage > #bubble { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
+#bubble { position: relative; width: max-content; max-width: 330px; padding: 11px 14px; background: var(--card); border: 2px solid var(--edge); border-radius: 14px; font-size: 14px; line-height: 1.4; }
+#bubble p { margin: 0; flex: 0 1 auto; min-height: 20px; overflow-y: auto; overflow-wrap: anywhere; overscroll-behavior: contain; white-space: pre-line; } #bubble .row { flex: none; }
+#bubble p::-webkit-scrollbar { width: 8px; } #bubble p::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; } #bubble p::-webkit-scrollbar-thumb:hover { background: var(--kelp); } #bubble p.more { padding-right: 8px; }
+#bubble .time { color: var(--coral); font-weight: 600; font-size: 13px; }
+#bubble .title { font-size: 16px; font-weight: 650; }
 .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
-#tools, #compose { display: flex; gap: 6px; padding: 5px; background: #fffdf8; border: 2px solid #33201a; border-radius: 14px; }
+#timer { align-items: center; font-size: 14px; } #timer strong { min-width: 58px; text-align: center; font-variant-numeric: tabular-nums; } #timer .small { padding: 6px 10px; } #timer small { color: var(--soft); }
+#tools, #compose, #timer { display: flex; gap: 6px; padding: 5px; background: var(--card); border: 2px solid var(--edge); border-radius: 14px; }
 #compose { width: 320px; }
-input { flex: 1; min-width: 0; font: inherit; font-size: 14px; color: inherit; padding: 6px 9px; border: 1.5px solid #9db8b2; border-radius: 8px; background: #fff; user-select: text; }
-button { font: inherit; font-weight: 600; font-size: 13px; line-height: 1.3; padding: 6px 12px; border-radius: 8px; border: 1.5px solid #0f6b5e; background: #fffdf8; color: #0f6b5e; cursor: pointer; white-space: nowrap; }
-button.main { background: #0f6b5e; color: #fff; } button.stop { background: #b93c1f; border-color: #b93c1f; color: #fff; }
-button:hover { background: #e2efec; } button.main:hover { background: #0b5449; } button.stop:hover { background: #9c3018; }
-:focus-visible { outline: 3px solid #0f6b5e; outline-offset: 1px; }
+input { flex: 1; min-width: 0; font: inherit; font-size: 14px; color: inherit; padding: 6px 9px; border: 1.5px solid var(--soft); border-radius: 8px; background: var(--field); user-select: text; }
+button { font: inherit; font-weight: 600; font-size: 13px; line-height: 1.3; padding: 6px 12px; border-radius: 8px; border: 1.5px solid var(--kelp); background: var(--card); color: var(--kelp); cursor: pointer; white-space: nowrap; }
+button.main { background: var(--kelp); color: var(--onkelp); } button.stop { background: var(--coral); border-color: var(--coral); color: light-dark(#fff, #2a0d05); }
+button:hover { background: var(--tint); } button.main:hover { background: color-mix(in srgb, var(--kelp) 85%, var(--ink)); } button.stop:hover { background: color-mix(in srgb, var(--coral) 85%, var(--ink)); }
+:focus-visible { outline: 3px solid var(--kelp); outline-offset: 1px; }
 @media (prefers-reduced-motion: no-preference) { #bubble:not([hidden]) { animation: pop 0.16s ease-out; } @keyframes pop { from { opacity: 0; transform: translateY(6px); } } }

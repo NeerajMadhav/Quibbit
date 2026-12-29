@@ -1,11 +1,13 @@
 /** The otter's body and its ball: what makes sense on each side, and whether both obey the same simple physics. */
 import { describe, expect, it } from 'vitest';
 import { Behaviour, type Situation } from '../../src/features/pet/behaviour.ts';
-import { drawOtter, moods } from '../../src/renderer/shared/otter.ts';
-import { Ball, REACH, type Room, type Touch } from '../../src/features/pet/ball.ts';
+import { cut } from '../../src/renderer/shared/grid.ts';
+import { drawOtter as whole, moods } from '../../src/renderer/shared/otter.ts';
+import { Ball, BESIDE, CLEAR, REACH, type Room, type Touch } from '../../src/features/pet/ball.ts';
 import { Swing } from '../../src/renderer/pet/swing.ts';
 import { BALL, fits, GRAVITY, ROPE, SIZE } from '../../src/shared/body.ts';
 import type { PetMood, Side } from '../../src/shared/types.ts';
+const drawOtter = (...a: Parameters<typeof whole>) => cut(whole(...a));
 
 const seeded = (s: number) => () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; };
 const area = { left: 60, right: 1800, floor: 1000, top: 120 }, free: Situation = { held: null, alert: false, voice: 'off', busy: false, quiet: false, still: false, away: false, night: false, focused: false, battery: false, pointer: null, activity: 'normal', roam: 'all' };
@@ -56,6 +58,7 @@ describe('the ball', () => {
   it('lies where it was left, and then costs nothing', () => { const t = ball(300); roll(t, 5); expect([t.x, t.y, t.moving]).toEqual([300, 1000, false]); });
   it('falls, bounces lower each time and comes to rest', () => { const t = ball(); t.y = 700; const h = tops(t, 5); expect(h.length).toBeGreaterThan(2); expect(h[0]).toBeLessThan(130); expect([...h].sort((a, c) => c - a)).toEqual(h); expect(t.moving).toBe(false); });
   it('rolls out after a throw, bounces off the edges, and never leaves the screen', () => { for (const v of [-1500, -400, 700, 1500]) { const t = ball(); t.y = 600; t.toss(v, -900); roll(t, 20, {}, () => { expect(t.x).toBeGreaterThanOrEqual(11); expect(t.x).toBeLessThanOrEqual(1849); expect(t.y).toBeLessThanOrEqual(1000); expect(t.y).toBeGreaterThanOrEqual(22); }); expect(t.moving).toBe(false); } });
+  it('rolls to its place beside a resting otter, never hides behind it or its toy, and stays inside the screen', () => { for (const [x, from, room, want] of [[905, 900, BESIDE, 1], [890, 900, CLEAR, -1], [40, 60, CLEAR, 1], [1800, 1790, CLEAR, -1]] as const) { const t = ball(x); roll(t, 6, { rest: { x: from, room } }); expect(Math.abs(t.x - from - want * room * 2)).toBeLessThan(5); expect([t.y, t.moving]).toEqual([1000, false]); } const far = ball(300); roll(far, 2, { rest: { x: 900, room: CLEAR } }); expect(far.x).toBe(300); });
   it('hops with your voice, and rests when you are quiet', () => { const t = ball(); expect(Math.max(...tops(t, 1, { loud: 0.7 }))).toBeGreaterThan(4); roll(t, 2); expect(t.moving).toBe(false); });
   it.each([[300, 900], [1500, 900], [12, 400], [1848, 1500], [905, 900]])('ball at %i, otter at %i: it goes there first, and then plays facing it', (x, from) => {
     const b = otter(3), t = ball(x); b.x = from; b.perform('ball', { ...area, ball: { x, reach } }); expect(together(b, t, 20, () => { if (b.mood === 'ball') { expect(Math.abs(Math.abs(t.x - b.x) - reach)).toBeLessThanOrEqual(reach * 0.7); return true; } })).toBe(true); expect(b.facing).toBe(t.x > b.x ? 1 : -1); let high = 0; together(b, t, 3, () => { high = Math.max(high, 1000 - t.y); }); expect(high).toBeGreaterThan(12);

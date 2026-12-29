@@ -1,9 +1,9 @@
 /** Read a short brief, explain it back, get two things to fix, try again. */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Feedback, PracticeSession, SkillId, StyleId } from '../../shared/types.ts';
 import type { Lesson } from '../../shared/contract.ts';
 import { call, on } from '../shared/bridge.ts';
-import { Mic, Otter, useApp, useData } from './parts.tsx';
+import { Back, Mic, Otter, useApp, useData } from './parts.tsx';
 
 export const styles: Record<StyleId, string> = { interview: 'Interview', explain: 'Explain a topic', casual: 'Casual chat', workplace: 'At work' };
 export const skills: Record<SkillId, string> = { pace: 'Pace and pauses', fillers: 'Fewer fillers', sentences: 'Sentences', wording: 'Word choice', fluency: 'Fluency', structure: 'Structure' };
@@ -18,18 +18,31 @@ export function Practice() {
   return session ? <Session session={session} openLesson={setLesson} done={() => setSession(null)} /> : <Choose start={setSession} openLesson={setLesson} />;
 }
 
+/** Ideas stay while the window is open, so coming back to the page doesn't change what someone was about to pick. */
+const ideas = new Map<StyleId, string[]>();
+function Ideas({ style, busy, begin, keep }: { style: StyleId; busy: boolean; begin: (t: string) => void; keep: (t: string) => void }) {
+  const { attempt } = useApp(), [list, setList] = useState(ideas.get(style)), [loading, setLoading] = useState(false), now = useRef(style); now.current = style;
+  const more = () => { setLoading(true); void attempt(async () => { const l = await call('practice.fresh', { style }); ideas.set(style, l); if (now.current === style) setList(l); }).finally(() => setLoading(false)); };
+  useEffect(() => { setList(ideas.get(style)); if (!ideas.has(style)) more(); }, [style]);
+  return <><header className="bar"><h2>Fresh ideas for you</h2><button type="button" disabled={loading} onClick={more}>{loading ? 'Thinking…' : 'New ideas'}</button></header>
+    <ul className="topics">{list?.map((t) => <li key={t}><button type="button" disabled={busy} onClick={() => begin(t)}>{t}</button><button type="button" className="side" aria-label={`Keep: ${t}`} title="Keep in my topics" onClick={() => keep(t)}>+</button></li>)}</ul></>;
+}
+
 function Choose({ start, openLesson }: { start: (s: PracticeSession) => void; openLesson: (s: SkillId) => void }) {
-  const [topics] = useData('practice.topics', undefined, ['memory']), [documents] = useData('documents.list', undefined, ['documents']), [progress] = useData('progress.get', undefined, ['progress']), [style, setStyle] = useState<StyleId>('interview'), [topic, setTopic] = useState(''), [doc, setDoc] = useState(0), [busy, setBusy] = useState(false); const { attempt } = useApp();
+  const [topics] = useData('practice.topics', undefined, ['memory', 'progress']), [documents] = useData('documents.list', undefined, ['documents']), [progress] = useData('progress.get', undefined, ['progress']), [style, setStyle] = useState<StyleId>('interview'), [topic, setTopic] = useState(''), [doc, setDoc] = useState(0), [busy, setBusy] = useState(false); const { attempt, tell } = useApp();
+  const keep = (t: string) => void attempt(() => call('practice.add', { topic: t.trim(), style })).then((ok) => { if (ok) { setTopic(''); tell('Added to your topics.'); } });
   const begin = (t: string, documentId?: number) => { setBusy(true); void attempt(async () => start(await call('practice.start', { topic: t, style, ...(documentId ? { documentId } : {}) }))).finally(() => setBusy(false)); };
   const picked = documents?.find((d) => d.id === doc);
   return <section className="page"><h1>Practice</h1><p className="lead">Pick a topic, read a short brief, then say it in your own words.</p>
     <div className="tabs" role="tablist">{(Object.keys(styles) as StyleId[]).map((s) => <button type="button" role="tab" key={s} aria-selected={style === s} onClick={() => setStyle(s)}>{styles[s]}</button>)}</div>
-    {topics?.some((t) => t.mine && t.style === style) && <><h2>From your life</h2><ul className="topics mine">{topics.filter((t) => t.mine && t.style === style).map((t) => <li key={t.topic}><button type="button" disabled={busy} onClick={() => begin(t.topic)}>{t.topic}</button></li>)}</ul><h2>More topics</h2></>}
+    {topics?.some((t) => t.mine && t.style === style) && <><h2>Your topics</h2><ul className="topics mine">{topics.filter((t) => t.mine && t.style === style).map((t) => <li key={t.topic}><button type="button" disabled={busy} onClick={() => begin(t.topic)}>{t.topic}</button>{t.id !== undefined && <button type="button" className="side" aria-label={`Remove: ${t.topic}`} title="Remove" onClick={() => void attempt(() => call('practice.remove', { id: t.id! })).then((ok) => { if (ok) tell('Topic removed.', true); })}>×</button>}</li>)}</ul></>}
+    <Ideas style={style} busy={busy} begin={begin} keep={keep} />
+    <h2>With a checked brief</h2>
     <ul className="topics">{topics?.filter((t) => !t.mine && t.style === style).map((t) => <li key={t.topic}><button type="button" disabled={busy} onClick={() => begin(t.topic)}>{t.topic}</button></li>)}</ul>
     <form className="own" onSubmit={(e) => { e.preventDefault(); if (topic.trim() || picked?.kind === 'resume') begin(topic.trim() || 'Interview from my resume', doc || undefined); }}>
       <h2>Your own topic</h2><div className="row"><input value={topic} onChange={(e) => setTopic(e.target.value)} maxLength={200} placeholder={picked?.kind === 'resume' ? 'Questions will come from your resume' : 'For example, how solar panels work'} aria-label="Topic" />
         {documents && documents.length > 0 && <select value={doc} onChange={(e) => setDoc(+e.target.value)} aria-label="Use a document"><option value={0}>No document</option>{documents.filter((d) => d.kind !== 'job').map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>}
-        <button className="main" disabled={busy || (!topic.trim() && picked?.kind !== 'resume')}>{busy ? 'Preparing…' : 'Start'}</button></div>
+        <button type="button" disabled={!topic.trim()} onClick={() => keep(topic)}>Keep for later</button><button className="main" disabled={busy || (!topic.trim() && picked?.kind !== 'resume')}>{busy ? 'Preparing…' : 'Start'}</button></div>
       <p className="note">Want interview questions about your own work? <button type="button" className="link" onClick={() => void attempt(() => call('documents.import', { kind: 'resume' }))}>Add your resume</button></p></form>
     <h2>Short lessons</h2>{progress && <p className="note">{progress.suggestion.reason}</p>}
     <ul className="lessons">{(Object.keys(skills) as SkillId[]).map((s) => <li key={s}><button type="button" className={progress?.suggestion.skill === s ? 'pick' : ''} onClick={() => openLesson(s)}>{skills[s]}<small>Level {progress?.skills.find((x) => x.skill === s)?.level ?? 2}</small></button></li>)}</ul>
@@ -41,7 +54,7 @@ function Session({ session, openLesson, done }: { session: PracticeSession; open
   useEffect(() => { const offs = [on('voice.heard', (h) => setChecking(h.target === 'practice')), on('practice.feedback', () => { setChecking(false); setShowBrief(false); setText(''); setTyping(false); }), on('voice.problem', () => setChecking(false))]; return () => offs.forEach((o) => o()); }, []);
   const submit = () => { setChecking(true); void attempt(() => call('practice.submit', { text })).finally(() => setChecking(false)); };
   const finish = () => void attempt(async () => { const r = await call('practice.finish'); done(); tell([r.summary, ...r.changes].join(' ')); });
-  return <section className="page session"><header className="bar"><div><p className="kind">{styles[session.style]}, level {session.level}</p><h1>{session.topic}</h1></div><button type="button" onClick={finish}>{feedback ? 'Finish' : 'Leave'}</button></header>
+  return <section className="page session"><header className="bar"><Back to="all topics" go={finish} /><div><p className="kind">{styles[session.style]}, level {session.level}</p><h1>{session.topic}</h1></div><button type="button" onClick={finish}>{feedback ? 'Finish' : 'Leave'}</button></header>
     {feedback && !speaking && !checking && <Result f={feedback} session={session} openLesson={openLesson} />}
     {(showBrief || !feedback) && <article className="brief"><p className="summary">{b.summary}</p><p className="source">{sources[b.origin]}{b.source ? `: ${b.source}` : ''}</p>
       <div className="two"><div><h2>Try to mention</h2><ul className="points">{b.points.map((p) => <li key={p.label}>{p.label}</li>)}</ul></div><div><h2>Useful phrases</h2><ul className="phrases">{b.phrases.map((p) => <li key={p}>{p}</li>)}</ul></div></div>
@@ -73,7 +86,7 @@ function LessonView({ skill, close }: { skill: SkillId; close: () => void }) {
   const { voice, attempt } = useApp(), [lesson, setLesson] = useState<Lesson>(), [text, setText] = useState(''), [result, setResult] = useState<{ passed: boolean; message: string }>(), check = (t: string) => void attempt(async () => setResult(await call('lesson.submit', { skill, text: t })));
   useEffect(() => { void attempt(async () => setLesson(await call('lesson.get', { skill }))); return on('voice.heard', (h) => { /* Said to the chat, not to the lesson. */ if (h.target !== 'lesson') return; setText(h.text); check(h.text); }); }, [skill]);
   if (!lesson) return null; const speaking = voice.state === 'listening' && voice.target === 'lesson';
-  return <section className="page"><header className="bar"><div><p className="kind">About {lesson.minutes} minutes</p><h1>{lesson.title}</h1></div><button type="button" onClick={close}>Close</button></header>
+  return <section className="page"><header className="bar"><Back to="all topics" go={close} /><div><p className="kind">About {lesson.minutes} minutes</p><h1>{lesson.title}</h1></div></header>
     <p className="summary">{lesson.tip}</p><dl><dt>Before</dt><dd>{lesson.example.before}</dd><dt>After</dt><dd>{lesson.example.after}</dd></dl><h2>Your turn</h2><p>{lesson.task}</p>
     {result && <p className={`verdict ${result.passed ? 'yes' : ''}`} role="status"><Otter mood={result.passed ? 'celebrate' : 'encourage'} size={2} />{result.message}</p>}{text && !speaking && <blockquote>{text}</blockquote>}
     <div className="row"><Mic target="lesson" label={result ? 'Try again' : 'Say it'} /></div>

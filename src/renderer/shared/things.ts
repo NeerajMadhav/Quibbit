@@ -2,7 +2,8 @@
  * Draws everything the otter wears, everything in the air and everything it plays with. The names are in shared/looks.ts.
  * Clothes are described by their shape, not by a pose, so each one fits every pose, from the front and from the side.
  */
-import { SIZE } from '../../shared/body.ts';
+import { SIZE, spotOf } from '../../shared/body.ts';
+import { BARE } from '../../shared/looks.ts';
 import { C, EYE, FOAM, GOLD, type Grid, SNOWY, WATER, WHITE, type Point } from './grid.ts';
 
 type Colour = number | ((i: number) => number);
@@ -67,6 +68,18 @@ const HATS: Record<string, (h: Hat, t: number) => void> = {
   'festive.boppers'(h, t) { h.band(C.rose); for (const s of h.side ? [-2] : [-5, 5]) { const b = wave(t + s, 6) * 0.7; h.line([s, 5], [s + b, 7.6], C.slate); h.blob(s + b, 9, 1.9, 1.6, GOLD); h.dot(s + b, 9, WHITE); } },
   'festive.cakehat'(h, t) { h.rows([9.6, 9.4, 9.2], C.pink, 1); h.row(9.6, 3, (i) => (mod(i, 4) < 2 ? WHITE : C.pink)); h.rows([9.4], WHITE, 4); h.rows([6.4, 6.2], C.rose, 5); h.row(6.6, 6, WHITE); for (const dx of [-4, 0, 4]) { h.dot(dx, 7, C.sky); h.dot(dx, 8, C.sky); h.dot(dx, 9 + (wave(t + dx, 9) > 0 ? 1 : 0), C.amber); } },
   'festive.jester'(h) { h.rows([10, 10, 9.4, 8.4, 7], (i) => (i < 0 ? C.violet : C.amber)); h.row(10.2, 0, (i) => (mod(i, 4) < 2 ? C.amber : C.violet)); h.line([-5, 4], [-10, 8], C.violet, 3.4); h.line([-10, 8], [-14, 4], C.violet, 2.4); h.line([5, 4], [10, 8], C.amber, 3.4); h.line([10, 8], [14, 4], C.amber, 2.4); h.blob(-14, 2.6, 1.5, 1.4, GOLD); h.blob(14, 2.6, 1.5, 1.4, GOLD); },
+  'winter.santa'(h) { h.rows([10.4, 10], WHITE); h.rows([9.8, 9.2, 8, 6.2], C.red, 2); h.line([2, 6], [9, 7], C.red, 3); h.line([9, 7], [13, 4], C.darkred, 2.4); h.blob(13.4, 2, 1.9, 1.7, WHITE); },
+  'winter.icecrown'(h) { h.rows([9.6, 9.4], C.sky, 1); h.row(9.6, 1, SNOWY); for (const dx of [-8, -4, 0, 4, 8]) { h.line([dx, 3], [dx, dx % 8 ? 6 : 8], dx % 8 ? C.sky : SNOWY, 1.8); h.dot(dx, dx % 8 ? 7 : 9, WHITE); } },
+  'spring.butterflyband'(h, t) { h.band(C.green); const o = wave(t, 4) > 0 ? 1.8 : 1.2; for (const s of [-1, 1]) { h.blob(s * 2.6, 8.4, o + 0.8, 1.8, C.violet); h.blob(s * 2, 5.8, o + 0.2, 1.2, C.pink); } h.line([0, 5], [0, 9], C.black); },
+  'spring.nesthat'(h) { h.rows([9.6, 10.6, 10.8, 10.2], (i) => (mod(i, 3) ? C.tan : C.bark)); for (const dx of [-4.6, 0, 4.6]) { h.blob(dx, 5, 2, 1.9, C.sky); h.dot(dx - 1, 5, C.blue); } h.row(10, 3, (i) => (mod(i, 4) ? C.wood : C.sand)); },
+  'summer.sunflower'(h) { h.rows([13, 11.6], C.sand); h.rows(ON_BRIM, C.straw, 2); for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4; h.blob(Math.cos(a) * 3, 5 + Math.sin(a) * 2.8, 1.3, 1.2, C.yellow); } h.blob(0, 5, 1.8, 1.7, C.wood); },
+  'summer.pirate'(h) { h.row(10.4, 0, C.red); h.rows([11.6, 13.4, 12.6, 10.6, 8, 5], C.black, 1); h.row(13, 2, GOLD); h.blob(h.side ? 4 : 0, 4.8, 1.9, 1.5, WHITE); h.dot(h.side ? 3 : -1, 5, C.slate); h.dot(h.side ? 5 : 1, 5, C.slate); h.line([h.side ? 2 : -2, 3], [h.side ? 6 : 2, 3], WHITE); },
+  'rainy.umbrellahat'(h) { h.row(10, 0, C.slate); h.row(9.8, 1, C.slate); h.line([0, 1], [0, 4], C.grey, 2); h.rows([13.6, 12.8, 11, 8, 4], (i) => (mod(i + 2, 10) < 5 ? C.rose : C.lemon), 4); h.dot(0, 9, C.slate); },
+  'rainy.rainbowcap'(h) { [C.violet, C.blue, C.green, C.yellow, C.orange, C.red].forEach((c, i) => h.row([10.2, 10, 9.6, 8.8, 7.6, 5.4][i]!, i, c)); h.blob(h.side ? 10 : 0, 0, h.side ? 4.4 : 7.6, 0.8, C.violet); },
+  'autumn.scarecrow'(h) { h.rows([14, 12.6], (i) => (mod(i, 5) ? C.tan : C.straw)); h.rows([9.4, 9, 8, 6.6, 5, 3], C.tan, 2); h.row(9.4, 2, C.bark); h.blob(-3.4, 5, 1.6, 1.4, C.red); h.dot(-3.4, 5, C.lemon); h.line([6, 3], [9, 7], C.straw); h.line([7, 3], [11, 5], C.straw); },
+  'autumn.bear'(h) { h.band(C.bark); for (const s of h.side ? [-1] : [-7, 7]) { h.blob(s, 6, 3.2, 2.9, C.wood); h.blob(s, 5.8, 1.7, 1.5, C.sand); } },
+  'festive.graduate'(h) { h.rows([9.6, 9.4, 9], C.navy); h.row(14, 3, C.black); h.row(13, 4, C.navy); h.row(8, 5, C.navy); h.dot(0, 6, GOLD); h.line([0, 5], [10, 4], GOLD); h.line([10, 4], [11, 0], GOLD, 1.4); },
+  'festive.chef'(h) { h.rows([9.6, 9.6, 9.6], SNOWY); for (const [x, y] of [[-6, 5.4], [6, 5.4], [0, 6.4]] as const) h.blob(x, y, 4.2, 3, WHITE); for (const x of [-4, 0, 4]) h.line([x, 0], [x, 2], C.grey); },
 };
 export function drawHat(g: Grid, x: number, base: number, k: number, back: number, side: number): void { const f = HATS[g.wear.hat ?? '']; if (f) f(new Hat(g, x, base, k, back, side), g.time); }
 
@@ -79,11 +92,35 @@ const NECKS: Record<string, Neck> = {
   'rainy.raincoat': { as: 'collar', a: C.yellow, b: C.amber }, 'rainy.drop': { as: 'charm', line: C.slate, charm: (g, x, y) => { g.oval(x, y + 0.4, 1.6, 1.6, C.blue); g.set(x, y - 2, C.blue); g.set(x - 1, y, WHITE); } }, 'rainy.rainbow': { as: 'scarf', a: (i) => [C.red, C.orange, C.yellow, C.green, C.blue, C.violet][mod(Math.floor(i / 2), 6)]!, b: C.violet }, 'rainy.frogbow': { as: 'bow', a: C.lime, b: C.green },
   'autumn.plaid': { as: 'scarf', a: (i) => (mod(i, 5) === 0 ? C.yellow : mod(i, 5) === 2 ? C.bark : C.red), b: C.bark }, 'autumn.leafgarland': { as: 'beads', c: [C.red, C.amber, C.orange], r: 1.5 }, 'autumn.acornnecklace': { as: 'charm', line: C.bark, charm: (g, x, y) => { g.oval(x, y + 0.6, 1.5, 1.6, C.tan); g.line(x - 2, y - 1, x + 2, y - 1, C.bark, 1.6); } }, 'autumn.brownbow': { as: 'bow', a: C.tan, b: C.bark },
   'festive.goldbow': { as: 'bow', a: GOLD, b: C.amber }, 'festive.lights': { as: 'beads', c: [C.red, C.lime, C.sky, C.yellow], r: 1, blink: true }, 'festive.marigold': { as: 'beads', c: [C.orange, C.amber], r: 1.9 }, 'festive.medal': { as: 'charm', line: C.blue, charm: (g, x, y) => { g.oval(x, y + 0.6, 2.4, 2.4, GOLD); g.oval(x, y + 0.6, 1, 1, C.amber); } },
+  'winter.mint': { as: 'scarf', a: (i) => (mod(i, 4) < 2 ? C.teal : WHITE), b: C.pine },
+  'winter.redbow': { as: 'bow', a: C.red, b: C.darkred },
+  'winter.snowbeads': { as: 'beads', c: [WHITE, SNOWY], r: 1.7 },
+  'winter.snowbandana': { as: 'bandana', a: C.navy, b: C.snow },
+  'spring.lilac': { as: 'scarf', a: C.lilac, b: C.violet },
+  'spring.leafbeads': { as: 'beads', c: [C.green, C.lime], r: 1.4 },
+  'spring.petalcollar': { as: 'collar', a: C.pink, b: WHITE },
+  'spring.heart': { as: 'charm', line: C.pink, charm: (g, x, y) => { g.dots([[-1, -1], [1, -1], [-2, 0], [-1, 0], [0, 0], [1, 0], [2, 0], [-1, 1], [0, 1], [1, 1], [0, 2]], C.red, x, y); g.set(x - 1, y, WHITE); } },
+  'summer.anchor': { as: 'charm', line: C.navy, charm: (g, x, y) => { g.line(x, y - 1, x, y + 3, C.slate, 1.4); g.line(x - 1, y, x + 1, y, C.slate); g.dots([[-2, 2], [2, 2], [-1, 3], [1, 3]], C.slate, x, y); g.set(x, y - 2, C.grey); } },
+  'summer.sailor': { as: 'collar', a: C.navy, b: WHITE },
+  'summer.sunbow': { as: 'bow', a: C.yellow, b: C.orange },
+  'summer.melonscarf': { as: 'scarf', a: (i) => (mod(i, 4) === 0 ? C.black : C.red), b: C.green },
+  'rainy.deepblue': { as: 'scarf', a: C.navy, b: C.sky },
+  'rainy.cloudcharm': { as: 'charm', line: C.blue, charm: (g, x, y) => { g.oval(x - 1.4, y + 0.4, 1.4, 1.1, WHITE); g.oval(x + 1.6, y + 0.4, 1.4, 1.1, WHITE); g.oval(x, y - 0.6, 1.5, 1.2, WHITE); g.dots([[-1, 3], [1, 2]], WATER, x, y); } },
+  'rainy.dropbeads': { as: 'beads', c: [WATER, C.blue, C.snow], r: 1.2 },
+  'rainy.yellowbandana': { as: 'bandana', a: C.yellow, b: C.slate },
+  'autumn.mustard': { as: 'scarf', a: C.amber, b: C.tan },
+  'autumn.berrybeads': { as: 'beads', c: [C.darkred, C.red, C.plum], r: 1.2 },
+  'autumn.fluffyorange': { as: 'collar', a: C.orange, b: C.lemon },
+  'autumn.checks': { as: 'bandana', a: C.orange, b: C.bark },
+  'festive.jingle': { as: 'beads', c: [GOLD, C.red], r: 1.5, blink: true },
+  'festive.starcharm': { as: 'charm', line: C.violet, charm: (g, x, y) => star(g, x, y, GOLD, true) },
+  'festive.partyscarf': { as: 'scarf', a: (i) => [C.rose, C.amber, C.teal][mod(i, 3)]!, b: C.violet },
+  'festive.velvetbow': { as: 'bow', a: C.violet, b: C.plum },
 };
 const bow = (g: Grid, x: number, y: number, a: number, b: number) => { for (const s of [-1, 1]) { g.oval(x + s * 3, y, 1.8, 2, a); g.set(x + s * 2, y, b); g.set(x + s * 3, y, b); } g.oval(x, y, 0.9, 1.1, b); };
 /** Seen from the front. Returns false when it wears nothing special, so its own scarf is drawn. */
 export function scarf(g: Grid, x: number, y: number, sway: number): boolean {
-  const n = NECKS[g.wear.neck ?? '']; if (!n) return false; const colour = (c: Colour, i: number) => (typeof c === 'number' ? c : c(i));
+  if (g.wear.neck === BARE) return true; const n = NECKS[g.wear.neck ?? '']; if (!n) return false; const colour = (c: Colour, i: number) => (typeof c === 'number' ? c : c(i));
   if (n.as === 'scarf') { for (let i = -7; i <= 7; i++) { g.set(x + i, y, colour(n.a, i)); if (Math.abs(i) < 7) g.set(x + i, y - 1, colour(n.a, i)); g.set(x + i, y + 1, colour(n.a, i)); if (Math.abs(i) < 6) g.set(x + i, y + 2, n.b); } for (let i = 0; i < 6; i++) for (const d of [0, 1, 2]) g.set(x + 4 + d + (sway * i) / 5, y + 2 + i, colour(n.a, i)); for (const d of [0, 2]) g.set(x + 4 + d + sway, y + 8, n.b); }
   else if (n.as === 'bow') { g.line(x - 6, y, x + 6, y, n.b); bow(g, x, y + 2.6, n.a, n.b); }
   else if (n.as === 'bandana') { for (let r = 0; r < 6; r++) for (let i = -7 + r * 1.3; i <= 7 - r * 1.3; i++) g.set(x + i, y - 0.4 + r, (mod(Math.round(i), 3) === 0) !== (r % 3 === 1) ? n.b : n.a); }
@@ -93,7 +130,7 @@ export function scarf(g: Grid, x: number, y: number, sway: number): boolean {
 }
 /** Seen from the side: it goes round at a slant. */
 export function band(g: Grid, x: number, y: number, fly: number): boolean {
-  const n = NECKS[g.wear.neck ?? '']; if (!n) return false; const along = (many: number, draw: (px: number, py: number, i: number) => void) => { for (let i = 0; i <= many; i++) draw(x - 9 + (10 * i) / many, y + 5 + (7.4 * i) / many, i); };
+  if (g.wear.neck === BARE) return true; const n = NECKS[g.wear.neck ?? '']; if (!n) return false; const along = (many: number, draw: (px: number, py: number, i: number) => void) => { for (let i = 0; i <= many; i++) draw(x - 9 + (10 * i) / many, y + 5 + (7.4 * i) / many, i); };
   if (n.as === 'scarf') { const c = (i: number) => (typeof n.a === 'number' ? n.a : n.a(i)); along(12, (px, py, i) => { g.set(px, py - 1, c(i)); g.set(px, py, c(i)); g.set(px, py + 1, c(i)); g.set(px, py + 2, n.b); }); for (let i = 0; i < 6; i++) for (const d of [0, 1]) g.set(x - 9 - i - (fly * i) / 6, y + 6 + i * 0.6 + d - fly * 0.1 * i, c(i)); }
   else if (n.as === 'bow') { along(12, (px, py) => g.set(px, py, n.b)); g.oval(x + 0.6, y + 13, 1.9, 1.5, n.a); g.set(x + 0.6, y + 13, n.b); }
   else if (n.as === 'bandana') { along(12, (px, py, i) => { for (let d = -1; d < i / 2.4; d++) g.set(px, py + d, (i + d) % 3 ? n.a : n.b); }); }
@@ -107,7 +144,7 @@ export function band(g: Grid, x: number, y: number, fly: number): boolean {
 interface Face { x: (n: number) => number; cy: number; w: number; /** Which way it is half turned. */ way?: number }
 const eyes = (f: Face): number[] => (f.w ? [f.x(3)] : [-1, 1].map((s) => f.x(s * (s === f.way ? 5.4 : 6.6)))), nose = (f: Face): Point => (f.w ? [f.x(11.4), f.cy + 1.4] : [f.x(0), f.cy + 1.4]), cheeks = (f: Face): number[] => (f.w ? [f.x(-1)] : [-9.4, 9.4].map((n) => f.x(n)));
 /** A ring round each eye, joined over the nose, so the eyes stay visible. */
-function glasses(g: Grid, f: Face, c: number, r = 4, bridge = c): void { const e = eyes(f); if (e.length > 1) g.line(e[0]! + r, f.cy - 1, e[1]! - r, f.cy - 1, bridge); else g.line(f.x(-1), f.cy - 1, f.x(-8), f.cy - 2, bridge); for (const x of e) for (let i = 0; i < 40; i++) { const a = (i / 40) * Math.PI * 2; g.set(x + Math.cos(a) * r, f.cy - 0.6 + Math.sin(a) * (r + 0.2), c); } }
+function glasses(g: Grid, f: Face, c: Colour, r = 4, bridge = typeof c === 'number' ? c : c(0)): void { const e = eyes(f); if (e.length > 1) g.line(e[0]! + r, f.cy - 1, e[1]! - r, f.cy - 1, bridge); else g.line(f.x(-1), f.cy - 1, f.x(-8), f.cy - 2, bridge); for (const x of e) for (let i = 0; i < 40; i++) { const a = (i / 40) * Math.PI * 2; g.set(x + Math.cos(a) * r, f.cy - 0.6 + Math.sin(a) * (r + 0.2), typeof c === 'number' ? c : c(i)); } }
 const onCheeks = (g: Grid, f: Face, draw: (x: number, y: number, s: number) => void) => cheeks(f).forEach((x, i) => draw(x, f.cy + 4.4, i ? 1 : -1));
 const FACES: Record<string, (g: Grid, f: Face) => void> = {
   'winter.goggles'(g, f) { glasses(g, f, C.orange, 4.4, C.slate); for (const x of eyes(f)) g.dots([[x + 2, f.cy - 4], [x + 3, f.cy - 3]], C.sky); }, 'winter.rosy'(g, f) { onCheeks(g, f, (x, y) => { g.oval(x, y, 2.2, 1.6, C.rose); g.set(x - 1, y - 1, C.pink); }); }, 'winter.flakenose'(g, f) { const [x, y] = nose(f); g.dots(plus, WHITE, x, y - 1); g.dots([[-1, -1], [1, 1], [-1, 1], [1, -1]], C.sky, x, y - 1); },
@@ -116,6 +153,36 @@ const FACES: Record<string, (g: Grid, f: Face) => void> = {
   'rainy.wetglasses'(g, f) { glasses(g, f, C.teal, 4); for (const x of eyes(f)) g.dots([[x - 2, f.cy + 2], [x + 3, f.cy - 2]], C.sky); }, 'rainy.dropnose'(g, f) { const [x, y] = nose(f), d = mod(g.time * 0.7, 1.6); g.oval(x, y - 1 + d, 1.3, 1.4, C.blue); g.set(x, y - 3 + d, C.blue); g.set(x - 1, y - 1 + d, WHITE); }, 'rainy.rainbowcheeks'(g, f) { onCheeks(g, f, (x, y) => { [C.red, C.yellow, C.green, C.blue].forEach((c, i) => g.line(x - 2, y - 2 + i, x + 2, y - 2 + i, c)); }); },
   'autumn.reading'(g, f) { glasses(g, f, C.amber, 3.8, C.amber); }, 'autumn.leafnose'(g, f) { const [x, y] = nose(f); leaf(g, x, y - 1, C.orange); }, 'autumn.moustache'(g, f) { const [x] = nose(f), y = f.cy + 4.6; for (const s of f.w ? [-f.w] : [-1, 1]) { g.oval(x + s * 2.4, y, 2.4, 1, C.bark); g.set(x + s * 5, y - 1, C.bark); g.set(x + s * 6, y - 2, C.bark); } },
   'festive.stars'(g, f) { const e = eyes(f); if (e.length > 1) g.line(e[0]! + 3, f.cy - 1, e[1]! - 3, f.cy - 1, C.amber); else g.line(f.x(-1), f.cy - 1, f.x(-8), f.cy - 2, C.amber); for (const x of e) g.dots([[0, -6], [-1, -5], [1, -5], [-2, -4], [2, -4], [-5, -3], [-4, -3], [-3, -3], [3, -3], [4, -3], [5, -3], [-4, -2], [4, -2], [-3, -1], [3, -1], [-3, 0], [3, 0], [-4, 1], [4, 1], [-4, 2], [4, 2], [-5, 3], [5, 3], [-4, 3], [4, 3], [-3, 3], [3, 3], [-2, 2], [2, 2], [-1, 2], [1, 2], [0, 2]], C.amber, x, f.cy); }, 'festive.glitter'(g, f) { onCheeks(g, f, (x, y) => { const n = Math.floor(g.time * 4); [[-2, -1], [0, 0], [2, -1], [-1, 1], [1, 1], [0, -2]].forEach(([a, b], i) => g.set(x + a!, y + b!, [GOLD, C.rose, C.violet, C.teal, WHITE, C.amber][mod(i + n, 6)]!)); }); }, 'festive.rednose'(g, f) { const [x, y] = nose(f); g.oval(x, y, 2.6, 2.4, C.red); g.set(x - 1, y - 1, WHITE); },
+  'winter.candyglasses'(g, f) { glasses(g, f, (i) => (mod(i, 8) < 4 ? C.red : WHITE), 4, C.red); },
+  'winter.frostcheeks'(g, f) { onCheeks(g, f, (x, y) => { g.oval(x, y, 2.4, 1.9, C.sky); g.dots(plus, WHITE, x, y); }); },
+  'winter.carrot'(g, f) { const [x, y] = nose(f); g.oval(x, y, 2.2, 1.9, C.orange); g.line(x, y, x + 5, y + 1, C.orange, 2.6, 1); g.set(x + 1, y - 1, C.amber); g.set(x + 3, y + 1, C.darkred); },
+  'winter.foam'(g, f) { const [x] = nose(f), y = f.cy + 4.4; for (const s of f.w ? [-f.w] : [-1, 1]) { g.oval(x + s * 1.6, y, 2, 1.2, C.tan); g.oval(x + s * 4, y - 0.4, 1.4, 0.9, C.tan); g.set(x + s * 2, y - 1, WHITE); } },
+  'winter.snowmancheeks'(g, f) { onCheeks(g, f, (x, y) => { g.oval(x, y, 2.6, 2.6, C.blue); g.oval(x, y + 1, 1.7, 1.4, WHITE); g.oval(x, y - 1.6, 1.1, 1, WHITE); g.set(x, y - 2, C.black); g.set(x, y + 1, C.red); }); },
+  'spring.leafglasses'(g, f) { glasses(g, f, C.green, 4.2, C.pine); },
+  'spring.flowercheeks'(g, f) { onCheeks(g, f, (x, y) => { g.dots([[0, -2], [-2, 0], [2, 0], [0, 2], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [-1, 0], [1, 0], [0, 1]], C.violet, x, y); g.set(x, y, C.yellow); }); },
+  'spring.freckles'(g, f) { onCheeks(g, f, (x, y, s) => g.dots([[-1, -1], [1, 0], [-1 * s, 1], [2 * s, -2], [-3 * s, 0], [3 * s, 1]], C.wood, x, y)); },
+  'spring.beenose'(g, f) { const [x, y] = nose(f), b = wave(g.time, 14) > 0 ? 1 : 0; g.oval(x, y - 1, 2.4, 1.4, C.amber); g.line(x - 1, y - 2, x - 1, y, C.black); g.line(x + 1, y - 2, x + 1, y, C.black); g.oval(x - 1, y - 3 - b, 1, 0.8, WHITE); g.oval(x + 1, y - 3 - b, 1, 0.8, WHITE); },
+  'spring.petalglasses'(g, f) { glasses(g, f, (i) => (mod(i, 8) < 5 ? C.pink : C.rose), 4.6, C.rose); },
+  'summer.lemonglasses'(g, f) { glasses(g, f, C.yellow, 4.4, C.amber); for (const x of eyes(f)) g.dots([[x - 2, f.cy - 3], [x - 3, f.cy - 2]], C.lemon); },
+  'summer.starfish'(g, f) { const [x, y] = nose(f); g.dots([[0, -3], [0, -2], [-3, -1], [-2, -1], [-1, -1], [0, -1], [1, -1], [2, -1], [3, -1], [-1, 0], [0, 0], [1, 0], [-2, 1], [2, 1]], C.orange, x, y); g.set(x, y - 1, C.lemon); },
+  'summer.suncheeks'(g, f) { onCheeks(g, f, (x, y) => { g.oval(x, y, 1.1, 1, C.amber); g.dots([[0, -2], [0, 2], [-2, 0], [2, 0], [-2, -2], [2, -2], [-2, 2], [2, 2]], C.yellow, x, y); }); },
+  'summer.icenose'(g, f) { const [x, y] = nose(f); g.oval(x, y - 1, 2.3, 1.6, C.pink); g.set(x - 1, y - 2, WHITE); g.set(x + 1, y + 1, C.pink); g.set(x, y - 3, C.red); },
+  'summer.team'(g, f) { onCheeks(g, f, (x, y) => { [C.orange, WHITE, C.green].forEach((c, i) => g.line(x - 3, y - 1 + i, x + 3, y - 1 + i, c)); }); },
+  'rainy.cloudcheeks'(g, f) { onCheeks(g, f, (x, y) => { g.oval(x, y, 2.8, 2.2, C.sky); g.oval(x - 1, y, 1.2, 1, WHITE); g.oval(x + 1, y, 1.2, 1, WHITE); g.set(x, y - 2, WHITE); g.set(x, y - 1, WHITE); g.set(x, y + 2, C.blue); }); },
+  'rainy.teardrops'(g, f) { onCheeks(g, f, (x, y) => { g.dots([[0, -2], [0, -1], [-1, 0], [0, 0], [1, 0], [-1, 1], [0, 1], [1, 1]], C.blue, x, y); g.set(x - 1, y, WHITE); }); },
+  'rainy.frogglasses'(g, f) { glasses(g, f, C.lime, 4.4, C.green); for (const x of eyes(f)) { g.oval(x, f.cy - 5.6, 1.6, 1.1, C.lime); g.set(x, f.cy - 6, C.black); } },
+  'rainy.earleaf'(g, f) { const x = f.w ? f.x(-5) : f.x(10), y = f.cy - 4; leaf(g, x, y, C.green); g.line(x, y - 1, x, y + 1, C.lime); },
+  'rainy.snailnose'(g, f) { const [x, y] = nose(f); g.line(x - 3, y, x + 3, y, C.sand, 1.4); g.oval(x - 0.6, y - 2, 1.8, 1.7, C.tan); g.set(x - 1, y - 2, C.bark); g.line(x + 3, y, x + 3, y - 2, C.sand); g.set(x + 3, y - 3, C.black); },
+  'autumn.pumpkincheeks'(g, f) { onCheeks(g, f, (x, y) => { g.oval(x, y, 2.2, 1.6, C.orange); g.line(x, y - 1, x, y + 1, C.tan); g.set(x, y - 2, C.pine); }); },
+  'autumn.leafcheeks'(g, f) { onCheeks(g, f, (x, y, s) => { g.dots([[0, -2], [-1, -1], [0, -1], [1, -1], [-2, 0], [-1, 0], [0, 0], [1, 0], [2, 0], [0, 1]], s > 0 ? C.red : C.amber, x, y); g.set(x, y + 2, C.bark); }); },
+  'autumn.monocle'(g, f) { const e = eyes(f), x = e[e.length - 1]!; for (let i = 0; i < 40; i++) { const a = (i / 40) * Math.PI * 2; g.set(x + Math.cos(a) * 4.2, f.cy - 0.6 + Math.sin(a) * 4.4, GOLD); } for (let i = 0; i < 6; i++) g.set(x + 4 + (i % 2), f.cy + 2 + i, C.amber); },
+  'autumn.whiskers'(g, f) { onCheeks(g, f, (x, y, s) => { for (const d of [-2, 0, 2]) g.line(x - s, y + d * 0.6, x + s * 3, y + d, C.black); }); const [a, b] = nose(f); g.oval(a, b - 0.6, 1.8, 1.2, C.black); },
+  'autumn.acornnose'(g, f) { const [x, y] = nose(f); g.oval(x, y, 1.8, 1.7, C.tan); g.line(x - 2, y - 2, x + 2, y - 2, C.bark, 1.6); g.set(x, y - 4, C.bark); },
+  'festive.mask'(g, f) { for (const r of [4, 5]) glasses(g, f, r === 5 ? GOLD : C.violet, r, C.violet); for (const x of eyes(f)) g.dots([[x - 3, f.cy - 6], [x + 3, f.cy - 6]], C.rose); },
+  'festive.heartcheeks'(g, f) { onCheeks(g, f, (x, y) => g.dots([[-1, -1], [1, -1], [-2, 0], [-1, 0], [0, 0], [1, 0], [2, 0], [-1, 1], [0, 1], [1, 1], [0, 2]], C.red, x, y)); },
+  'festive.rainbowglasses'(g, f) { glasses(g, f, (i) => [C.red, C.orange, C.yellow, C.green, C.blue, C.violet][mod(Math.floor(i / 7), 6)]!, 4.4, C.violet); },
+  'festive.curly'(g, f) { const [x] = nose(f), y = f.cy + 4.4; for (const s of f.w ? [-f.w] : [-1, 1]) { g.line(x, y, x + s * 5, y + 1, C.black, 1.8); g.dots([[6, 0], [7, -1], [6, -2], [5, -2]].map(([a, b]): Point => [a! * s, b!]), C.black, x, y); } },
+  'festive.starnose'(g, f) { const [x, y] = nose(f); star(g, x, y - 1, GOLD, true); g.set(x, y - 1, WHITE); },
 };
 export function drawFace(g: Grid, f: Face): void { FACES[g.wear.face ?? '']?.(g, f); }
 
@@ -131,9 +198,33 @@ const AIR: Record<string, Air> = {
   'festive.confetti': { n: 22, fall: 13, sway: 2, draw: (put, x, y, i, t) => { const c = [C.red, C.amber, C.teal, C.violet, C.rose][i % 5]!; put(x, y, c); if (wave(t + i, 7) > 0) put(x + 1, y, c); else put(x, y + 1, c); } },
   'festive.fireworks': { n: 3, still: true, draw: (put, _x, _y, i, t) => { const q = mod(t * 0.55 + i / 3, 1), [x, y] = [[7, 9], [44, 8], [46, 28]][i]!, c = [C.rose, C.amber, C.sky][mod(Math.floor(t * 0.55 + i / 3) + i, 3)]!; if (q < 0.25) { put(x!, y! + 14 - q * 56, GOLD); return; } const r = (q - 0.25) * 9; for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4; put(x! + Math.cos(a) * r, y! + Math.sin(a) * r + (q - 0.25) * 2, c); if (q < 0.7) put(x! + Math.cos(a) * r * 0.55, y! + Math.sin(a) * r * 0.55, WHITE); } } },
   'festive.floating': { n: 8, fall: -4, sway: 2, draw: (put, x, y, i, t) => { flake(put, x, y, [[-1, 0], [0, 0], [1, 0], [-1, -1], [0, -1], [1, -1], [0, -2]], i % 2 ? C.orange : C.amber); put(x, y, wave(t + i, 8) > 0 ? C.lemon : C.yellow); } }, 'festive.streamers': { n: 7, fall: 7, draw: (put, x, y, i, t) => { const c = [C.rose, C.teal, C.amber, C.violet][i % 4]!; for (let k = 0; k < 7; k++) put(x + Math.sin(k * 1.1 + t * 3) * 1.6, y - k, c); } },
+  'winter.northern': { n: 1, still: true, draw: (put, _x, _y, _i, t) => { for (let k = 0; k < SIZE; k++) { const top = 5 + wave(t * 0.7 + k * 0.17, 1) * 3; for (let j = 0; j < 8; j++) if ((k + j) % 2 === 0) put(k, top + j, [C.lime, C.lime, C.green, C.teal, C.teal, C.sky, C.violet, C.lilac][j]!); } } },
+  'winter.stars': { n: 11, still: true, draw: (put, x, y, i, t) => { const k = wave(t + i * 1.3, 2); put(x, y, i % 2 ? C.lemon : C.lilac); if (k > 0.2) flake(put, x, y, plus, i % 2 ? C.yellow : C.lilac); } },
+  'winter.canes': { n: 6, fall: 9, sway: 2, draw: (put, x, y) => { flake(put, x, y, [[0, 0], [0, 2], [-1, -2]], C.red); flake(put, x, y, [[0, 1], [0, -1], [-2, -1], [0, 3]], WHITE); } },
+  'winter.mittens': { n: 5, fall: 7, sway: 4, draw: (put, x, y, i) => { const c = [C.red, C.blue, C.green][i % 3]!; flake(put, x, y, [[-1, -1], [0, -1], [-1, 0], [0, 0], [1, 0], [2, 0], [-1, 1], [0, 1]], c); flake(put, x, y, [[-1, 2], [0, 2]], WHITE); } },
+  'spring.blossoms': { n: 8, fall: 7, sway: 4, draw: (put, x, y, i) => { flake(put, x, y, [[0, -1], [-1, 0], [1, 0], [0, 1]], [C.pink, WHITE, C.lilac][i % 3]!); put(x, y, C.amber); } },
+  'spring.youngleaves': { n: 11, fall: 6, sway: 6, draw: (put, x, y, i, t) => { const s = wave(t + i, 2) > 0 ? 1 : -1; flake(put, x, y, [[0, 0], [s, -1], [s, 0]], i % 2 ? C.lime : C.green); put(x - s, y + 1, C.pine); } },
+  'spring.ladybirds': { n: 4, still: true, draw: (put, x, y, i, t) => { const a = x + wave(t + i * 2, 1.1) * 5, b = y + wave(t + i, 1.9) * 5; flake(put, a, b, [[-1, 0], [0, 0], [1, 0], [-1, 1], [1, 1]], C.red); put(a, b + 1, C.black); put(a, b - 1, C.black); flake(put, a, b, wave(t + i, 18) > 0 ? [[-2, -1], [2, -1]] : [[-2, 0], [2, 0]], SNOWY); } },
+  'spring.lovehearts': { n: 8, fall: -7, sway: 3, draw: (put, x, y, i) => flake(put, x, y, [[-1, -1], [1, -1], [-1, 0], [0, 0], [1, 0], [0, 1]], i % 2 ? C.rose : C.pink) },
+  'summer.gulls': { n: 4, wind: 9, draw: (put, x, y, i, t) => { const b = 4 + (y * 16) / SIZE, up = wave(t + i, 6) > 0; put(x, b, C.slate); flake(put, x, b, up ? [[-1, -1], [-2, -2], [1, -1], [2, -2]] : [[-1, 0], [-2, 1], [1, 0], [2, 1]], C.grey); } },
+  'summer.dragonflies': { n: 4, still: true, draw: (put, x, y, i, t) => { const a = x + wave(t + i * 3, 1.2) * 6, b = y + wave(t + i, 2.1) * 4, c = i % 2 ? C.teal : C.blue; for (let k = -1; k < 4; k++) put(a, b + k, c); const w = wave(t + i, 22) > 0 ? 0 : 1; flake(put, a, b, [[-1, 0], [-2, -w], [-3, -w], [1, 0], [2, -w], [3, -w]], C.sky); } },
+  'summer.lemons': { n: 7, fall: 12, draw: (put, x, y, i) => { flake(put, x, y, [[-1, 0], [0, 0], [1, 0], [-1, -1], [0, -1], [1, -1], [2, 0]], i % 2 ? C.yellow : C.lime); put(x, y - 2, C.green); } },
+  'summer.notes': { n: 7, fall: -8, sway: 3, draw: (put, x, y, i) => { const c = [C.violet, C.rose, C.teal][i % 3]!; flake(put, x, y, [[0, 0], [-1, 0], [-1, 1], [0, 1], [1, 0], [1, -1], [1, -2], [1, -3], [2, -2], [2, -3]], c); } },
+  'rainy.lightning': { n: 14, fall: 30, draw: (put, x, y, i, t) => { if (i > 1) { put(x, y, WATER); put(x, y - 1, WATER); return; } const a = i ? 43 : 8; for (const [dx, dy, r] of [[-3, 1, 2], [3, 1, 2], [0, 0, 3]] as const) for (let u = -r; u <= r; u++) for (let v = -r; v <= 1; v++) if (u * u + v * v <= r * r + 1) put(a + dx + u, 5 + dy + v, i ? C.slate : C.grey); if (mod(t * 0.4 + i * 0.5, 1) < 0.35) flake(put, a, 9, [[1, 0], [0, 1], [-1, 2], [0, 2], [1, 2], [0, 3], [-1, 4], [-1, 5]], C.yellow); } },
+  'rainy.clouds': { n: 4, wind: 4, draw: (put, x, y, i) => { const b = 4 + (y * 14) / SIZE; const low = b + (i % 2) * 5; for (let u = -4; u <= 4; u++) put(x + u, low + 1, C.grey); for (let u = -3; u <= 3; u++) put(x + u, low, C.sky); for (let u = -1; u <= 2; u++) put(x + u, low - 1, C.snow); } },
+  'rainy.ripples': { n: 8, still: true, draw: (put, x, _y, i, t) => { const q = mod(t * 0.9 + i * 0.37, 1), a = x + ((i * 7) % 5) - 2; if (q < 0.6) { const b = 6 + q * 68; put(a, b, C.blue); put(a, b - 1, WATER); } else { const r = 1 + (q - 0.6) * 8; put(a - r, 47 - r * 0.6, WATER); put(a + r, 47 - r * 0.6, WATER); put(a - r, 48, FOAM); put(a + r, 48, FOAM); } } },
+  'rainy.brollies': { n: 6, fall: 5, sway: 5, draw: (put, x, y, i) => { const c = [C.red, C.teal, C.amber][i % 3]!; flake(put, x, y, [[-2, 0], [-1, 0], [0, 0], [1, 0], [2, 0], [-1, -1], [0, -1], [1, -1]], c); flake(put, x, y, [[0, 1], [0, 2], [1, 3]], C.slate); } },
+  'autumn.swallows': { n: 6, wind: 12, draw: (put, x, y, i, t) => { const b = 3 + (y * 18) / SIZE, up = wave(t + i, 8) > 0 ? -1 : 1; flake(put, x, b, [[0, 0], [-1, up], [1, up], [-2, up], [2, up]], C.slate); } },
+  'autumn.swirls': { n: 5, wind: 15, draw: (put, x, y, i) => { const c = i % 2 ? C.straw : C.grey; for (let k = 0; k < 8; k++) put(x - k, y, c); flake(put, x, y, [[1, -1], [1, -2], [0, -3], [-1, -2]], c); if (i % 2) put(x - 4, y - 2, C.orange); } },
+  'autumn.berries': { n: 9, fall: 15, draw: (put, x, y, i) => { flake(put, x, y, [[0, 0], [1, 0], [0, 1], [1, 1]], i % 2 ? C.darkred : C.plum); put(x + 1, y - 1, C.pine); } },
+  'autumn.moths': { n: 5, still: true, draw: (put, x, y, i, t) => { const a = x + wave(t + i * 2, 1) * 5, b = y + wave(t + i, 1.6) * 5, o = wave(t + i, 13) > 0 ? 2 : 1; put(a, b, C.bark); for (let k = 1; k <= o; k++) for (const s of [-1, 1]) { put(a + s * k, b - 1, C.sand); put(a + s * k, b, C.tan); } } },
+  'festive.balloons': { n: 6, fall: -8, sway: 3, draw: (put, x, y, i) => { const c = [C.red, C.sky, C.yellow, C.violet][i % 4]!; for (let u = -2; u <= 2; u++) for (let v = -2; v <= 2; v++) if (Math.abs(u) + Math.abs(v) < 4) put(x + u, y + v, c); put(x - 1, y - 1, WHITE); flake(put, x, y, [[0, 3], [1, 4], [0, 5]], C.grey); } },
+  'festive.goldstars': { n: 9, fall: 6, sway: 2, draw: (put, x, y, i, t) => { put(x, y, GOLD); if (wave(t + i, 4) > -0.3) flake(put, x, y, plus, i % 2 ? GOLD : C.amber); } },
+  'festive.parcels': { n: 6, fall: 9, draw: (put, x, y, i) => { const c = [C.green, C.red, C.blue][i % 3]!; for (let u = -2; u <= 2; u++) for (let v = 0; v < 4; v++) put(x + u, y + v, u === 0 || v === 1 ? GOLD : c); put(x - 1, y - 1, GOLD); put(x + 1, y - 1, GOLD); } },
+  'festive.bunting': { n: 1, still: true, draw: (put, _x, _y, _i, t) => { const rope = (k: number) => 2 + Math.sin((k / SIZE) * Math.PI) * 3; for (let k = 0; k < SIZE; k++) put(k, rope(k), C.slate); for (let n = 0; n < 7; n++) { const m = 4 + n * 7.2, c = [C.red, C.yellow, C.green, C.blue, C.rose][n % 5]!, s = wave(t + n * 0.7, 3); for (let v = 0; v < 5; v++) for (let u = -2 + v / 2; u <= 2 - v / 2; u++) put(m + u + (s * v) / 3, rope(m) + 1 + v, c); } } },
 };
 export function drawAir(g: Grid, id: string, t: number): void {
-  const a = AIR[id]; if (!a) return; const body = g.px.slice(), put = (x: number, y: number, c: number) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < SIZE && y < SIZE && !body[y * SIZE + x]) g.set(x, y, c); };
+  const a = AIR[id]; if (!a) return; const body = g.px.slice(), put = (x: number, y: number, c: number) => { x = Math.round(x); y = Math.round(y); if (g.has(x, y) && !body[spotOf(x, y)]) g.set(x, y, c); };
   // What hovers stays at both sides, where you can see it. The places are spread by a fixed rule, so they never jump about between two pictures.
   for (let i = 0; i < a.n; i++) { const x0 = a.still ? (i % 2 ? 43 + ((i * 5) % 7) : 2 + ((i * 5) % 8)) : (i * 31 + 5) % SIZE, y0 = a.still ? 6 + ((i * 17) % 34) : (i * 23 + 4) % (SIZE - 4); a.draw(put, a.still ? x0 : mod(x0 + (a.wind ?? 0) * t + wave(t + i, 1.3) * (a.sway ?? 0), SIZE), a.still ? y0 : mod(y0 + (a.fall ?? 0) * t, SIZE), i, t); }
 }

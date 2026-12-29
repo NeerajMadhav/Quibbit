@@ -20,7 +20,7 @@ const now = new Date(2026, 11, 26, 10).getTime(), ANSWER = 'Nice words here toda
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'quibbit-talk-')); db = openDatabase(folder).db; out = []; asked = 0; basic = true; settings = { ...defaultSettings, name: 'Neha' };
   const fake = (id: Provider['id']): Provider => ({ id, local: true, chat: async (_r, on) => { asked++; on(ANSWER); return ANSWER; } });
-  const router = new ModelRouter({ settings: () => settings, key: async () => '', builtin: () => fake('builtin'), ollama: () => fake('ollama'), online: () => fake('online'), modelPath: () => ({ path: 'x', basic, label: 'm' }) });
+  const router = new ModelRouter({ settings: () => settings, key: async () => '', builtin: () => fake('builtin'), ollama: () => fake('ollama'), server: () => fake('ollama'), online: () => fake('online'), modelPath: () => ({ path: 'x', basic, label: 'm' }) });
   reminders = new ReminderService(db, () => {}, () => now); notes = new NoteService(db);
   chat = new ConversationService({ db, reminders, notes, memory: new MemoryService(db), router, settings: () => settings, now: () => now, out: { message: (m) => out.push(m), partial: () => {}, idle: () => {}, changed: () => {}, speak: () => {}, practice: () => {}, perform: () => {}, face: () => {}, feeling: () => 'playful', care: () => '', breathe: () => {}, focus: () => '', adjust: (s) => { settings = { ...settings, ...s }; }, mistake: () => null, rename: () => {}, failed: () => {} } });
 });

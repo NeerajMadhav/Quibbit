@@ -15,6 +15,7 @@ import { things } from '../../src/shared/looks.ts';
 import { tuneOf, tunes } from '../../src/shared/sounds.ts';
 import type { ChatMessage } from '../../src/shared/types.ts';
 import { openDatabase } from '../../src/storage/database.ts';
+import { FRAME_H, FRAME_W } from '../../src/shared/body.ts';
 import { coloursOf, drawEffect } from '../../src/renderer/shared/effects.ts';
 import { moods } from '../../src/renderer/shared/otter.ts';
 
@@ -24,9 +25,9 @@ const now = new Date(2026, 11, 28, 10, 7).getTime();
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'quibbit-organise-')); db = openDatabase(folder).db; out = []; signs = []; renamed = [];
   const fake = (id: 'builtin' | 'ollama' | 'online') => ({ id, local: true, chat: async (_r: unknown, on: (t: string) => void) => { on('Nice words here today.'); return 'Nice words here today.'; } });
-  const router = new ModelRouter({ settings: () => defaultSettings, key: async () => '', builtin: () => fake('builtin'), ollama: () => fake('ollama'), online: () => fake('online'), modelPath: () => ({ path: 'x', basic: true, label: 'm' }) });
+  const router = new ModelRouter({ settings: () => defaultSettings, key: async () => '', builtin: () => fake('builtin'), ollama: () => fake('ollama'), server: () => fake('ollama'), online: () => fake('online'), modelPath: () => ({ path: 'x', basic: true, label: 'm' }) });
   reminders = new ReminderService(db, () => {}, () => now); notes = new NoteService(db);
-  chat = new ConversationService({ db, reminders, notes, memory: new MemoryService(db), router, settings: () => defaultSettings, now: () => now, out: { message: (m) => out.push(m), partial: () => {}, idle: () => {}, changed: () => {}, speak: () => {}, practice: () => {}, perform: () => {}, face: () => {}, feeling: () => 'playful', care: () => '', breathe: () => {}, focus: () => '', adjust: () => {}, mistake: () => null, rename: (n) => renamed.push(n), effect: (n) => signs.push(n), failed: () => {} } });
+  chat = new ConversationService({ db, reminders, notes, memory: new MemoryService(db), router, /* Without the automatic heads-up, so the nudge that is asked for is checked too. */ settings: () => ({ ...defaultSettings, headsUp: 0 }), now: () => now, out: { message: (m) => out.push(m), partial: () => {}, idle: () => {}, changed: () => {}, speak: () => {}, practice: () => {}, perform: () => {}, face: () => {}, feeling: () => 'playful', care: () => '', breathe: () => {}, focus: () => '', adjust: () => {}, mistake: () => null, rename: (n) => renamed.push(n), effect: (n) => signs.push(n), failed: () => {} } });
 });
 afterEach(() => { reminders.stop(); db.close(); rmSync(folder, { recursive: true, force: true }); });
 const say = async (...all: string[]) => { for (const t of all) await chat.handle(t); return out.at(-1)!.text; };
@@ -76,5 +77,5 @@ describe('one list, from many messages', () => {
 describe('own sounds and effects', () => {
   it('gives every thing and every mood its own, none twice', () => { const need = [...things.map((t) => t.id), 'reminder', 'ring', 'todo', 'tick', 'note', 'undo', 'timer', 'moved', 'gone', 'ready', 'run', 'walk', 'crawl', 'climb', 'jump', 'slide', 'swing', 'roll', 'dance', 'juggle', 'swim', 'sleep', 'eat', 'wave', 'ball', 'snow', 'sing', 'cool', 'read', 'hug']; expect(need.filter((n) => !tuneOf(n)?.notes.length)).toEqual([]); const all = Object.values(tunes); expect(all.filter((t, i) => all.indexOf(t) !== i)).toEqual([]); expect(moods.length).toBeGreaterThan(30); });
   it('plays only notes a small speaker can play', () => { for (const [name, t] of Object.entries(tunes)) for (const n of tuneOf(name)!.notes) expect(n.hz, `${name}: ${t}`).toSatisfy((hz: number) => hz > 80 && hz < 2500); });
-  it('draws an effect for each, beside the otter and never on it', () => { const seen = new Set<string>(), body = new Uint8Array(52 * 52); body.fill(3, 52 * 30); for (const t of things) { const px = drawEffect(body, t.id, 0.6), key = px.join(); expect(coloursOf(t.id).length, t.id).toBeGreaterThan(0); expect(px.slice(52 * 30)).toEqual(body.slice(52 * 30)); expect(px, t.id).not.toEqual(body); seen.add(key); } expect(seen.size).toBeGreaterThan(things.length * 0.9); console.info('different pictures', seen.size, 'of', things.length); });
+  it('draws an effect for each, beside the otter and never on it', () => { const seen = new Set<string>(), half = FRAME_W * 42, body = new Uint8Array(FRAME_W * FRAME_H); body.fill(3, half); for (const t of things) { const px = drawEffect(body, t.id, 0.6), key = px.join(); expect(coloursOf(t.id).length, t.id).toBeGreaterThan(0); expect(px.slice(half)).toEqual(body.slice(half)); expect(px, t.id).not.toEqual(body); seen.add(key); } expect(seen.size).toBeGreaterThan(things.length * 0.9); console.info('different pictures', seen.size, 'of', things.length); });
 });

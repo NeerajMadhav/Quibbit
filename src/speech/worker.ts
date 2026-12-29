@@ -24,7 +24,7 @@ function listen(): void {
   const recognizer = new sherpa.OfflineRecognizer({ featConfig: { sampleRate: RATE, featureDim: 80 }, modelConfig: { whisper: { encoder: join(w, 'base.en-encoder.int8.onnx'), decoder: join(w, 'base.en-decoder.int8.onnx'), language: 'en', task: 'transcribe' }, tokens: join(w, 'base.en-tokens.txt'), numThreads: 4, provider: 'cpu' } });
   const newVad = () => new sherpa.Vad({ sileroVad: { model: join(models, 'silero_vad.onnx'), threshold: 0.35, minSilenceDuration: 0.25, minSpeechDuration: 0.12, windowSize: WINDOW, maxSpeechDuration: 25 }, sampleRate: RATE, numThreads: 1, provider: 'cpu' }, 60);
 
-  let vad = newVad(), level = new Leveler(), mode: 'conversation' | 'manual' | 'off' = 'off', pending = new Float32Array(0), audio: Float32Array[] = [], kept = 0, dropped = 0, talking = false, quiet = 0, held = false;
+  let vad = newVad(), level = new Leveler(), mode: 'conversation' | 'manual' | 'along' | 'off' = 'off', pending = new Float32Array(0), audio: Float32Array[] = [], kept = 0, dropped = 0, talking = false, quiet = 0, held = false;
   /** Quibbit itself is speaking. What is left of its own voice must not be lifted, or it would interrupt itself. */ let aloud = false;
   let segments: { start: number; end: number }[] = [];
   const reset = () => { vad = newVad(); level = new Leveler(); pending = new Float32Array(0); audio = []; kept = 0; dropped = 0; talking = false; quiet = 0; held = false; segments = []; };
@@ -71,6 +71,8 @@ function listen(): void {
       if (!talking && !segments.length) while (kept > 2 * RATE) { dropped += audio[0]!.length; kept -= audio.shift()!.length; }
       if (mode === 'conversation' && segments.length && !talking && quiet === Math.ceil(((held ? 2.4 : 0.85) * RATE) / WINDOW) * WINDOW) finish(false);
       if (mode === 'conversation' && held && !talking && quiet > 2.4 * RATE) finish(true);
+      // Films and meetings hardly pause. Whisper reads 30 seconds at once, so a piece ends before that, at a short gap when there is one.
+      if (mode === 'along' && segments.length && !talking && quiet > (kept > 12 * RATE ? 0.2 : 0.8) * RATE) finish(true); else if (mode === 'along' && kept > 27 * RATE) finish(true);
       if (kept > 600 * RATE) finish(true);
     }
     pending = all.slice(at); send({ type: 'level', value: Math.min(1, peak * 1.6) });
@@ -78,7 +80,7 @@ function listen(): void {
 
   port.on('message', ({ data: m }) => {
     try {
-      if (m.type === 'start') { mode = m.mode; aloud = false; reset(); } else if (m.type === 'audio') { if (mode !== 'off') feed(m.pcm); } else if (m.type === 'aloud') aloud = m.on; else if (m.type === 'finish') finish(true); else if (m.type === 'stop') { mode = 'off'; reset(); }
+      if (m.type === 'start') { mode = m.mode; aloud = false; reset(); } else if (m.type === 'audio') { if (mode !== 'off') feed(m.pcm); } else if (m.type === 'aloud') aloud = m.on; else if (m.type === 'finish') finish(true); else if (m.type === 'stop') { mode = 'off'; reset(); send({ type: 'stopped' }); }
     } catch (error) { send({ type: 'error', message: String(error).slice(0, 200) }); reset(); }
   });
 }
@@ -88,9 +90,9 @@ function speak(): void {
   const tts = new sherpa.OfflineTts({ model: { kokoro: { model: join(k, 'model.int8.onnx'), voices: join(k, 'voices.bin'), tokens: join(k, 'tokens.txt'), lexicon }, numThreads: Math.max(2, Math.min(6, Math.floor(cpus().length / 2))), provider: 'cpu' }, maxNumSentences: 1 });
   const phonemizer = new Phonemizer(parseLexicon(readFileSync(lexicon, 'utf8')));
   const known = new Set(readFileSync(join(k, 'tokens.txt'), 'utf8').split('\n').map((l) => l.replace(/ \d+\s*$/, '')).filter(Boolean)); known.add(' ');
-  // The otter speaks slower here and is played faster, so only its size changes and not its speed.
+  // The otter speaks slower here and is played faster, so its size changes. It also takes its time.
   const say = (text: string, voice: number, pace: number) => {
-    const small = voice === OTTER_VOICE ? OTTER.small : 1, sid = small === 1 ? voice : OTTER.of, speed = pace / small;
+    const small = voice === OTTER_VOICE ? OTTER.small : 1, sid = small === 1 ? voice : OTTER.of, speed = small === 1 ? pace : (pace * OTTER.calm) / small;
     const p = [...phonemizer.sentence(text)].filter((c) => known.has(c)).slice(0, 480); if (!p.length) return null;
     const a = tts.generate({ text: '', sid, speed, enableExternalBuffer: false, generationConfig: { sid, speed, phonemeCodepoints: [p.map((c) => c.codePointAt(0)!)] } }) as { samples: Float32Array; sampleRate: number };
     return { samples: a.samples, sampleRate: Math.round(a.sampleRate * small) };
