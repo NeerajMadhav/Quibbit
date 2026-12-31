@@ -17,7 +17,7 @@ import type { Feeling, Look, PetMood, Settings, Side, VoiceState } from '../../s
 
 /** Where the otter's feet may be, in screen points. `ledge` is the top of Quibbit's own window, which it can sit on. */
 export interface Area { left: number; right: number; floor: number; top: number; ledge?: Ledge | null; /** Tops and sides of the other windows. */ ledges?: Ledge[]; walls?: Wall[]; /** Half its size. */ half?: number; /** The window side it holds on to now, and whether that reaches the top of the screen. */ wall?: Wall; sky?: boolean; /** Where its ball lies on this screen, and how far in front of itself it plays with it. */ ball?: { x: number; reach: number } | null }
-export interface Situation { held: { x: number; y: number } | null; alert: boolean; voice: VoiceState; busy: boolean; quiet: boolean; still: boolean; away: boolean; night: boolean; /** The person is working hard, so it keeps them quiet company. */ focused: boolean; /** Running on battery: fewer big movements. */ battery: boolean; pointer: number | null; activity: Level; /** Which edges it may use. */ roam?: Settings['roam']; /** The toys of the look it wears now, by id. */ toys?: string[]; look?: Look | null; /** Its ball, when the two can play. */ ball?: Seen | null; /** Someone is typing, and works in this part of the screen. `placed`: they put the otter where it is, so it stays. */ typing?: { box: Box; placed: boolean } | null }
+export interface Situation { held: { x: number; y: number } | null; alert: boolean; voice: VoiceState; busy: boolean; quiet: boolean; still: boolean; away: boolean; night: boolean; /** The person is working hard, so it keeps them quiet company. */ focused: boolean; /** The hour on the clock, for meals, mornings and film evenings. */ hour?: number; /** Running on battery: fewer big movements. */ battery: boolean; pointer: number | null; activity: Level; /** Which edges it may use. */ roam?: Settings['roam']; /** The toys of the look it wears now, by id. */ toys?: string[]; look?: Look | null; /** Its ball, when the two can play. */ ball?: Seen | null; /** Someone is typing, and works in this part of the screen. `placed`: they put the otter where it is, so it stays. */ typing?: { box: Box; placed: boolean } | null }
 export interface Needs { energy: number; boredom: number; loneliness: number; curiosity: number; annoyance: number }
 
 interface Step { mood: PetMood; left: number; target?: number; /** The edge this happens on. The floor when left out. */ side?: Side; /** Lets go of a wall or the top. */ leap?: boolean; /** Going to the ball, wherever that rolls meanwhile. */ fetch?: boolean; /** The toy, for `play`. */ thing?: string; /** Getting out of the way of someone who types. */ aside?: boolean; /** The window side it climbs. */ wall?: string; /** Where a jump comes down: on top of a window, or holding on to the side `wall`. */ to?: { x: number; y: number } }
@@ -27,8 +27,10 @@ const SPEED: Partial<Record<PetMood, number>> = { walk: 42, run: 190, crawl: 20,
 const EFFORT: Partial<Record<PetMood, number>> = { walk: 170, run: 620, crawl: 90, slide: 115, climb: 260 };
 /** A landing gives back this much of the speed. A jump down is slowed by its spread paws. A slow hand puts it on an edge this close. */
 const BOUNCE = 0.28, GLIDE = 900, HURRY = 2.6, GENTLE = 260, NEAR = 26;
-const LASTS: Partial<Record<PetMood, [number, number]>> = { idle: [8, 20], sit: [14, 40], sleep: [90, 240], yawn: [2, 3], groom: [6, 12], roll: [1.4, 2.6], juggle: [6, 11], eat: [6, 10], dance: [5, 9], swim: [12, 24], swing: [8, 14], curious: [3.5, 7], work: [25, 70], drink: [5, 8], stretch: [4, 6], wave: [2, 3], happy: [1.6, 2.6], love: [2, 3], grumpy: [4, 7], ball: [7, 13], sing: [6, 10], read: [18, 40], cool: [5, 9], bored: [6, 12], peek: [5, 9], hang: [6, 14], sad: [4, 7], /** One story from start to end, see SNOW in otter.ts. */ snow: [22, 22], season: [6, 11], watch: [25, 60], music: [20, 45], phone: [12, 28], write: [18, 40], game: [14, 30], /** PLAY in otter.ts. */ play: [13, 13] };
+const LASTS: Partial<Record<PetMood, [number, number]>> = { idle: [8, 20], sit: [20, 60], sleep: [90, 240], yawn: [2, 3], groom: [6, 12], roll: [1.4, 2.6], juggle: [6, 11], eat: [6, 10], dance: [5, 9], swim: [12, 24], swing: [8, 14], curious: [3.5, 7], work: [80, 200], drink: [5, 8], stretch: [4, 6], wave: [2, 3], happy: [1.6, 2.6], love: [2, 3], grumpy: [4, 7], ball: [7, 13], sing: [6, 10], read: [70, 200], cool: [5, 9], bored: [6, 12], peek: [5, 9], hang: [6, 14], sad: [4, 7], /** One story from start to end, see SNOW in otter.ts. */ snow: [22, 22], season: [6, 11], watch: [90, 240], music: [60, 150], phone: [20, 45], write: [50, 130], game: [45, 110], /** PLAY in otter.ts. */ play: [13, 13] };
 const SNOWMAN = 'winter.snowman';
+/** Things that take a while. Interrupted, it picks them up again, as you would with a book. */
+const PASTIMES = new Set<PetMood>(['read', 'work', 'watch', 'music', 'write', 'game']), BACK = 90;
 const LIVELY: PetMood[] = ['run', 'jump', 'slide', 'swing', 'climb', 'roll', 'dance', 'juggle', 'ball', 'snow', 'play', 'hold', 'reach'], TRICKS: PetMood[] = ['run', 'crawl', 'climb', 'jump', 'slide', 'swing', 'walk', 'ball', 'snow', 'play'];
 /** Said only to someone it knows well. */
 const CLOSE = ['My favourite human!', 'I was just thinking of you.', 'Everything is better with you here.', 'Hey you! Ready for anything.'];
@@ -51,6 +53,7 @@ export class Behaviour {
   x = 0; y = 0; facing: 1 | -1 = 1; mood: PetMood = 'idle'; side: Side = 'floor'; readonly needs: Needs = { energy: 0.85, boredom: 0.35, loneliness: 0.2, curiosity: 0.6, annoyance: 0 };
   private air: Air | null = null; private reaction: { mood: PetMood; left: number; strong: boolean; how: string | null } | null = null; private steps: Step[] = [{ mood: 'idle', left: 2 }]; private recent: string[] = []; /** The toy it has now, and the ones it had last. */ private toy: string | null = null; private had: string[] = []; /** Its speed along the edge, and how long it has been holding on. */ private pace = 0; private aloft = 0; private ledge = false; /** Which window it stands on, and which side of one it holds. */ private perch: string | null = null; private wall: string | null = null; private taps = 0; private calm = 0; /** Doing something on request, which conversation must not interrupt. */ private asked = false; private random: () => number;
   readonly game = new BallGame(); /** Told when it caught the ball. */ onCatch: (() => void) | null = null;
+  private pastime: { mood: PetMood; left: number; ago: number } | null = null;
   private felt: Feeling = 'calm'; private turning: { to: Feeling; for: number } | null = null; private easing: { to: PetMood; via: PetMood; left: number } | null = null;
   constructor(random: () => number = Math.random) { this.random = random; this.felt = this.leaning(); }
 
@@ -203,7 +206,7 @@ export class Behaviour {
 
   /** Needs change slowly on their own, and faster with what it is doing. */
   private live(s: number, now: Situation): void {
-    this.rested += s; this.focused = now.focused;
+    this.rested += s; this.focused = now.focused; if (this.pastime && (this.pastime.ago += s) > BACK) this.pastime = null;
     const n = this.needs, lively = LIVELY.includes(this.mood), asleep = this.mood === 'sleep';
     // Holding on is work, so it comes down before it gets worn out.
     this.aloft = this.side === 'floor' ? 0 : this.aloft + s; if (this.side !== 'floor') n.energy = between(n.energy - s * 0.002);
@@ -270,6 +273,7 @@ export class Behaviour {
       if (level) { if (way) this.facing = way as 1 | -1; this.x = to; } else { this.facing = this.side === 'left' ? 1 : -1; this.y = to; }
       if (done || step.left <= 0) { this.steps.shift(); const next = this.steps[0]; if (next?.target === undefined || next.side !== step.side) this.pace = 0; if (step.fetch && area.ball) this.facing = area.ball.x > this.x ? 1 : -1; } return true;
     }
+    if (PASTIMES.has(step.mood) && this.side === 'floor') this.pastime = step.left > 15 ? { mood: step.mood, left: step.left, ago: 0 } : null;
     if (step.thing) this.toy = step.thing; this.pace = 0; this.mood = step.mood; if (now.pointer !== null && flat(this.side) && ['idle', 'sit', 'curious', 'wave'].includes(step.mood) && Math.abs(now.pointer - this.x) > 30) this.facing = now.pointer > this.x ? 1 : -1;
     if (step.left <= 0) this.steps.shift(); return false;
   }
@@ -285,15 +289,18 @@ export class Behaviour {
   /** Scores everything it could do right now, then picks by weighted chance, avoiding what it just did. */
   private choose(area: Area, now: Situation): void {
     if (this.side !== 'floor') { this.steps = this.aloftNext(area, now); return; }
-    const { energy: e, boredom: b, loneliness: l, curiosity: c, annoyance: a } = this.needs, tired = 1 - e, play = b * e, level = LEVELS[now.activity], sleepy = e < level.naps || (now.night && e < 0.6), life = level.life * (now.focused ? 0.25 : 1) * (now.battery ? 0.6 : 1);
+    const { energy: e, boredom: b, loneliness: l, curiosity: c, annoyance: a } = this.needs, tired = 1 - e, play = b * e, level = LEVELS[now.activity], sleepy = e < level.naps || (now.night && e < 0.85), life = level.life * (now.focused ? 0.25 : 1) * (now.battery ? 0.6 : 1);
+    const back = this.pastime; this.pastime = null; if (back && !sleepy && !(now.focused && (back.mood === 'watch' || back.mood === 'game')) && this.random() < 0.8) { this.recent = [back.mood, ...this.recent.filter((m) => m !== back.mood)].slice(0, 3); this.steps = [...(BIG.has(this.mood) ? [{ mood: 'idle' as const, left: 3 + this.random() * 3 }] : []), { mood: back.mood, left: back.left }]; return; }
+    // Its day has a shape: breakfast, lunch and dinner, a wash and a stretch in the morning, and a film in the evening.
+    const h = now.hour, meal = h === undefined ? 1 : [7, 8, 12, 13, 19].includes(h) ? 2 : 0.3, morning = h !== undefined && h >= 6 && h < 10 ? 2 : 1, evening = h !== undefined && h >= 19 && h < 23 ? 2 : 1;
     const score: [PetMood, number][] = [
-      ['work', now.focused && !sleepy ? 1.8 : 0], ['drink', 0.05], ['stretch', 0.06 + tired * 0.1], ['idle', 0.3], ['sit', 0.25 + tired * 0.8], ['sleep', sleepy ? 1.6 : 0], ['yawn', tired * 0.35], ['groom', 0.3 * (1 - b)], ['eat', 0.14 + tired * 0.15], ['swim', 0.12 + b * 0.15], ['walk', 0.35 + c * 0.6], ['crawl', 0.14 + c * 0.2 + tired * 0.15],
+      ['work', now.focused && !sleepy ? 1.8 : 0], ['drink', 0.05], ['stretch', (0.06 + tired * 0.1) * morning], ['idle', 0.3], ['sit', 0.25 + tired * 0.8], ['sleep', sleepy ? (now.night ? 9 : 1.6) : 0], ['yawn', tired * 0.35], ['groom', 0.3 * (1 - b) * morning], ['eat', (0.14 + tired * 0.15) * meal], ['swim', 0.12 + b * 0.15], ['walk', 0.35 + c * 0.6], ['crawl', 0.14 + c * 0.2 + tired * 0.15],
       ['curious', c * 0.4 + (now.pointer !== null ? 0.4 : 0)], ['wave', l * 0.3], ['love', now.pointer !== null && l > 0.5 ? 0.5 : 0], ['grumpy', a > 0.5 ? 1 : 0],
-      ['run', play * 1.1 * life], ['jump', (play * 0.9 + (area.ledge || area.ledges?.length ? c * 0.7 : 0)) * life], ['slide', play * 0.8 * life], ['roll', play * 0.7 * life], ['juggle', play * 0.7 * life], ['dance', play * 0.6 * life], ['ball', area.ball ? play * 0.9 * life : 0], ['hold', now.ball && now.pointer !== null && !level.gentle ? (play * 0.7 + l * 0.5) * life : 0], ['sing', play * 0.35 * life], ['cool', play * 0.3 * life], ['read', 0.16 * (1 - b)], ['bored', b > 0.6 ? tired * 0.7 : 0], ['sad', l > 0.85 && !now.focused ? 0.25 : 0],
+      ['run', play * 1.1 * life], ['jump', (play * 0.9 + (area.ledge || area.ledges?.length ? c * 0.7 : 0)) * life], ['slide', play * 0.8 * life], ['roll', play * 0.7 * life], ['juggle', play * 0.7 * life], ['dance', play * 0.6 * life], ['ball', area.ball ? play * 0.9 * life : 0], ['hold', now.ball && now.pointer !== null && !level.gentle ? (play * 0.7 + l * 0.5) * life : 0], ['sing', play * 0.35 * life], ['cool', play * 0.3 * life], ['read', 0.3 * (1 - b) + tired * 0.1], ['bored', b > 0.6 ? tired * 0.7 : 0], ['sad', l > 0.85 && !now.focused ? 0.25 : 0],
       ['snow', now.toys?.includes(SNOWMAN) ? (0.04 + play * 0.4) * life : 0], ['play', now.toys?.some((t) => t !== SNOWMAN) ? (0.12 + play * 1.1) * life : 0],
       ['season', now.look ? 0.35 : 0],
       // What people do in between. While you work it writes or listens quietly, and films are for the evening and for lazy moments.
-      ['watch', now.focused ? 0 : 0.12 + tired * 0.3 + (now.night ? 0.2 : 0)], ['music', now.focused ? 0.6 : 0.2], ['phone', now.focused ? 0 : 0.1 + b * 0.15], ['write', now.focused ? 0.7 : 0.1], ['game', now.focused ? 0 : 0.08 + b * 0.25],
+      ['watch', now.focused ? 0 : (0.05 + tired * 0.12) * evening], ['music', now.focused ? 0.6 : 0.2], ['phone', now.focused ? 0 : 0.1 + b * 0.15], ['write', now.focused ? 0.7 : 0.1], ['game', now.focused ? 0 : 0.08 + b * 0.25],
       ['climb', now.roam === 'floor' ? 0 : (0.12 + c * 0.9) * e * life * (now.battery ? 0.3 : 1)],
     ];
     // Close friends come to play and cuddle more, and what you like, it likes too.
@@ -305,7 +312,7 @@ export class Behaviour {
     if (mood === 'hold') { this.game.want(); this.steps = [{ mood: 'curious', left: 0.4 }]; return; }
     if (mood === 'play') { const all = now.toys!.filter((t) => t !== SNOWMAN), fresh = all.filter((t) => !this.had.includes(t)), from = fresh.length ? fresh : all; const loved = from.filter((t) => this.favour[t]); this.toy = loved.length && r() < 0.4 ? loved[Math.floor(r() * loved.length)]! : from[Math.floor(r() * from.length)]!; this.had = [this.toy, ...this.had].slice(0, 4); }
     if (mood === 'sleep' && from !== 'sleep') settle.push({ mood: 'yawn', left: 2.4 }, { mood: 'sit', left: 2 + r() * 2 });
-    this.steps = [...settle, ...this.moves(mood, area)]; if (level.rests !== 1) for (const st of this.steps) if (RESTING.has(st.mood)) st.left *= level.rests;
+    this.steps = [...settle, ...this.moves(mood, area)]; /* A night is one long sleep, not many naps. */ if (mood === 'sleep' && now.night) this.steps.at(-1)!.left *= 5; if (level.rests !== 1) for (const st of this.steps) if (RESTING.has(st.mood)) st.left *= level.rests;
   }
 
   /** Weighted chance, avoiding what it just did. */
@@ -362,7 +369,8 @@ export class Behaviour {
     if (mood === 'jump' && this.ledge && this.perch !== null && area.ledge) { const g = area.ledge, out = (area.half ?? 0) + 70, way = this.x - g.left < g.right - this.x ? -1 : 1, end = way < 0 ? g.left : g.right, x = end + way * out; if (x > area.left && x < area.right) return [{ mood: 'walk', target: end, left: 40 }, { mood: 'jump', left: 1, to: { x, y: area.floor } }]; }
     const l = this.ledge && area.ledge ? area.ledge : area, r = this.random, go = (m: PetMood, target: number): Step => ({ mood: m, target: between(target, l.left, l.right), left: 30 });
     const away = (low: number, high: number) => { const far = low + r() * (high - low), way = r() < 0.5 ? -1 : 1, t = this.x + way * far; return t < l.left || t > l.right ? this.x - way * far : t; };
-    if (mood === 'walk') return [go('walk', away(80, 420))]; if (mood === 'crawl') return [go('crawl', away(40, 160))]; if (mood === 'run') return [go('run', away(250, 900)), ...(r() < 0.4 ? [go('run', away(200, 600))] : [])];
+    // A stroll: often it stops on the way, looks around and walks on.
+    if (mood === 'walk') return [go('walk', away(150, 520)), ...(r() < 0.5 ? [{ mood: 'curious' as const, left: 2 + r() * 3 }, go('walk', away(150, 520))] : [])]; if (mood === 'crawl') return [go('crawl', away(40, 160))]; if (mood === 'run') return [go('run', away(250, 900)), ...(r() < 0.4 ? [go('run', away(200, 600))] : [])];
     if (mood === 'slide') { const t = away(260, 480), start = this.x + (t - this.x) * 0.4; return [go('run', start), go('slide', t)]; }
     if (mood === 'jump') { const g = area.ledge; if (g && !this.ledge && this.y - g.y < 1200 && r() < 0.6) { const t = g.left + 30 + r() * Math.max(0, g.right - g.left - 60); return [go('run', between(t + (r() < 0.5 ? -90 : 90), area.left, area.right)), { mood: 'jump', left: 1, target: t }]; } return [{ mood: 'jump', left: 1 }]; }
     if (mood === 'climb' && !this.ledge) { const right = this.x - area.left > area.right - this.x, edge = right ? area.right : area.left; return [go(Math.abs(edge - this.x) > 300 ? 'run' : 'walk', edge), { mood: 'climb', side: right ? 'right' : 'left', target: area.floor - (area.floor - area.top) * (0.25 + r() * 0.75), left: 300 }]; }

@@ -152,6 +152,8 @@ Deleting a chat or its memory always asks you first.
 
 It changes between them by itself, also when you talk straight to the otter: something heavy opens Conversation, a topic to practise opens Practice. Turn that off under Settings, About you, "Switch by itself". What you say in Conversation stays there. It is not used for memory, history, reports or practice, unless you turn on "Connect Conversation with the rest". The otter is a good listener, not a doctor. When someone is in danger, it says where to find real help.
 
+**Its day is like yours.** It eats around breakfast, lunch and dinner, washes and stretches more in the morning, watches films in the evening and sleeps long at night. A book or a film takes a few minutes, and after you talk to it, it usually goes back to what it was doing. Its diary is under History.
+
 **You see that it hears you.** While the microphone is on, bars move above the otter and in the chat. They turn coloured when it hears a voice. Flat bars mean no sound arrives. In Conversation it waits longer when you stop to think.
 
 **Any topic, step by step.** On the Practice page, type a topic and choose "Plan it step by step". You get the steps in order, from the basics to the hard parts, and each one is ticked when you have practised it.

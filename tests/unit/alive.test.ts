@@ -19,6 +19,16 @@ describe('it never stands on air', () => {
   it('falls when the window under it is covered', () => { const b = new Behaviour(seeded(11)); b.x = 900; b.y = 1000; for (let i = 0; i < 60_000 && !(b.y === 600 && !b.flying); i++) b.tick(0.033, { ...area, ledge }, free); expect(b.y).toBe(600); b.tick(0.033, { ...area, ledge: null }, free); expect(b.flying).toBe(true); for (let i = 0; i < 60; i++) b.tick(0.033, { ...area, ledge: null }, free); expect(b.y).toBe(1000); });
 });
 
+describe('its day has a rhythm', () => {
+  const calm: Situation = { ...free, activity: 'normal' };
+  it('goes back to its book after you talked to it', () => {
+    let back = 0, tried = 0; for (let seed = 1; seed <= 40; seed++) { const b = new Behaviour(seeded(seed * 977)); b.x = 900; b.y = 1000; let read = 0; for (let i = 0; i < 40_000 && read < 20; i++) { b.tick(0.1, area, calm); read = b.mood === 'read' ? read + 0.1 : 0; } if (read < 20) continue; tried++;
+      for (let i = 0; i < 80; i++) b.tick(0.1, area, { ...calm, still: true }); expect(b.mood).not.toBe('read'); for (let i = 0; i < 120 && b.mood !== 'read'; i++) b.tick(0.1, area, calm); if (b.mood === 'read') back++; }
+    expect(tried).toBeGreaterThan(20); expect(back / tried).toBeGreaterThan(0.6);
+  });
+  it('sleeps most of the night, and wakes up at once when you tap it', () => { let asleep = 0, naps = 0, before = ''; const b = new Behaviour(seeded(5)); b.x = 900; b.y = 1000; const night: Situation = { ...free, activity: 'sleepy', night: true, hour: 2 }; for (let i = 0; i < 4 * 3600; i++) { b.tick(1, area, night); if (b.mood === 'sleep') { asleep++; if (before !== 'sleep') naps++; } before = b.mood; } expect(asleep / (4 * 3600)).toBeGreaterThan(0.5); expect(asleep / naps).toBeGreaterThan(300); for (let i = 0; i < 9000 && b.mood !== 'sleep'; i++) b.tick(1, area, night); expect(b.tap().mood).toBe('yawn'); });
+});
+
 describe('everything has its own way', () => {
   const film = (mood: Parameters<typeof drawOtter>[0], thing: string | null, wear: string[] = []) => [0.4, 1.3, 2.2, 3.1, 4.6].map((time) => drawOtter(mood, { time, blink: false, mouth: 0, wear, thing }).join('')).join('|');
   it('moves differently with every toy and every little friend', () => { const toys = things.filter((t) => t.kind === 'toy' && t.id !== 'winter.snowman').map((t) => t.id); expect(Object.keys(ANTICS).sort()).toEqual(toys.sort()); const ways = toys.map((id) => JSON.stringify([2, 2.7, 3.4, 4.1, 5.2, 6.3].map((t) => [ANTICS[id]!.me?.(t), ANTICS[id]!.toy?.(t)]))); expect(new Set(ways).size).toBe(toys.length); });

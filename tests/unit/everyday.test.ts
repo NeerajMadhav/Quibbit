@@ -74,6 +74,11 @@ describe('data about the day', () => {
     expect(l.items.map((x) => x.what)).toEqual(['Danced', 'Slept', 'Went for a walk']); expect(l.items[0]!.until - l.items[0]!.at).toBeGreaterThan(9000); expect(l.sums[0]).toMatchObject({ what: 'Slept' }); expect(d.list(0, { from: at + 1 }).total).toBe(0);
     expect(d.download({}, 'csv')).toMatch(/^\uFEFF"Date","Time","How long","What it did","Details"/); expect(d.download({}, 'txt')).toMatch(/Slept \(\d+ (?:min|sec)\)/); d.prune(at + 31 * 86_400_000); expect(d.list(0).total).toBe(0);
   });
+  it('keeps a yawn, a few steps to its ball and a look up out of the diary, also when it is saved in between', () => {
+    const d = new DiaryService(db); let at = now; const saw = (m: Parameters<DiaryService['saw']>[0], s: number) => { for (let i = 0; i <= s; i++) { d.saw(m, 'floor', null, at); at += 1000; } };
+    saw('read', 60); d.save(); saw('curious', 4); saw('read', 60); d.save(); saw('yawn', 3); saw('ball', 3); saw('walk', 4); saw('ball', 3); saw('run', 3); saw('ball', 3); saw('walk', 20); const l = d.list(0);
+    expect(l.items.map((x) => x.what)).toEqual(['Went for a walk', 'Kicked its ball', 'Read a book']); expect((l.items[2]!.until - l.items[2]!.at) / 1000).toBeGreaterThan(120);
+  });
   it('filters the history between two days', () => { const h = new HistoryService(db); for (let i = 0; i < 5; i++) h.add('note', 'Note', `day ${i}`, now - i * 86_400_000); expect(h.list('', 'all', 0, { from: now - 3 * 86_400_000, until: now - 86_400_000 + 1 }).items.map((x) => x.detail)).toEqual(['day 1', 'day 2', 'day 3']); });
   it('keeps own practice topics and finds fresh ones', async () => {
     const t = new TopicService(db, { places: async () => [{ where: 'local', basic: true, label: '' }], chat: async () => '' }, () => 0.4); t.add('My startup', 'interview'); expect(() => t.add('my startup', 'interview')).toThrow(/already/); const back = t.remove(t.own()[0]!.id)!; expect(t.own()).toEqual([]); back(); expect(t.own()[0]!.topic).toBe('My startup');
