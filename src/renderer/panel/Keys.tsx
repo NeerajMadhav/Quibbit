@@ -5,7 +5,7 @@ import type { KeyName, KeyState } from '../../shared/types.ts';
 import { call } from '../shared/bridge.ts';
 import { useApp } from './parts.tsx';
 
-const mac = navigator.userAgent.includes('Mac'), ROWS: [KeyName, string, string][] = [['openKeys', 'Open Quibbit', 'Press them again to put the window away'], ['talkKeys', 'Microphone on or off', 'Talk without touching the mouse']];
+const mac = navigator.userAgent.includes('Mac'), ROWS: [KeyName, string, string][] = [['openKeys', 'Open Quibbit', 'Press them again to put the window away'], ['talkKeys', 'Microphone on or off', 'Talk without touching the mouse'], ['fixKeys', 'Fix the English I copied', 'Copy a sentence in any app, then press these']];
 
 export function KeysSection() {
   const { settings: s, update } = useApp(), [waiting, setWaiting] = useState<KeyName | null>(null), [hint, setHint] = useState(''), [works, setWorks] = useState<KeyState>();

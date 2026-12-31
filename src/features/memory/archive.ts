@@ -17,28 +17,31 @@ export interface Asked { topic: string; from: number; until: number; when: strin
 
 export class ArchiveService {
   private db: Db; constructor(db: Db) { this.db = db; }
+  /** Which chats may be searched now. Talks are private: only a talk itself sees them, unless Settings connects them with the rest. Digests never hold any of them. */
+  sees: 'rest' | 'talk' | 'all' = 'rest';
+  private get where(): string { return { rest: "room<>'talk'", talk: "room='talk'", all: '1' }[this.sees]; }
 
   /** Writes a digest for every finished day that has none yet. */
   digest(now = Date.now()): number {
-    const today = midnight(now), days = this.db.prepare("SELECT DISTINCT date(at / 1000, 'unixepoch', 'localtime') AS d FROM messages WHERE at < ? AND role='user'").all(today) as Row[]; let made = 0;
+    const today = midnight(now), days = this.db.prepare("SELECT DISTINCT date(at / 1000, 'unixepoch', 'localtime') AS d FROM messages WHERE room<>'talk' AND at < ? AND role='user'").all(today) as Row[]; let made = 0;
     for (const { d } of days) {
       const start = new Date(`${d}T00:00:00`).getTime(), until = midnight(start + 36 * 3_600_000); if (this.db.prepare("SELECT 1 FROM digests WHERE period='day' AND start=?").get(start)) continue;
-      const said = this.told(start, until); this.save('day', { start, until, said: (this.db.prepare("SELECT COUNT(*) AS n FROM messages WHERE role='user' AND at>=? AND at<?").get(start, until) as Row).n, topics: topicsOf(said, 6), lines: keySentences(said, 6) }); made++;
+      const said = this.told(start, until, "room<>'talk'"); this.save('day', { start, until, said: (this.db.prepare("SELECT COUNT(*) AS n FROM messages WHERE room<>'talk' AND role='user' AND at>=? AND at<?").get(start, until) as Row).n, topics: topicsOf(said, 6), lines: keySentences(said, 6) }); made++;
     } return made;
   }
   private save(period: string, d: Digest): void { this.db.prepare('INSERT OR REPLACE INTO digests (period, start, until, said, topics, lines) VALUES (?,?,?,?,?,?)').run(period, d.start, d.until, d.said, JSON.stringify(d.topics), JSON.stringify(d.lines)); }
   /** What the person told the otter, without requests such as reminders, which are kept in their own place. */
-  told(from: number, until: number): string[] {
-    const rows = this.db.prepare('SELECT role, text, card FROM messages WHERE at>=? AND at<? ORDER BY id').all(from, until) as Row[];
+  told(from: number, until: number, where = this.where): string[] {
+    const rows = this.db.prepare(`SELECT role, text, card FROM messages WHERE ${where} AND at>=? AND at<? ORDER BY id`).all(from, until) as Row[];
     return rows.filter((m, i) => m.role === 'user' && !/"type":"(?:reminder|todo|note)"/.test(rows[i + 1]?.card ?? '') && !/^(?:Well done! I ticked|Which one did you finish|Changed:|Removed “)/.test(rows[i + 1]?.text ?? '') && !TENDER.test(m.text) && !ASKED.test(m.text.trim()) && !recallRequest(m.text, until)).map((m) => m.text);
   }
-  digests(from: number, until: number): Digest[] { return (this.db.prepare('SELECT * FROM digests WHERE until>? AND start<? ORDER BY start').all(from, until) as Row[]).map((r) => ({ start: r.start, until: r.until, said: r.said, topics: parsed<string[]>(r.topics, []), lines: parsed<string[]>(r.lines, []) })); }
+  digests(from: number, until: number): Digest[] { return this.sees === 'talk' ? [] : (this.db.prepare('SELECT * FROM digests WHERE until>? AND start<? ORDER BY start').all(from, until) as Row[]).map((r) => ({ start: r.start, until: r.until, said: r.said, topics: parsed<string[]>(r.topics, []), lines: parsed<string[]>(r.lines, []) })); }
 
   /** Replaces chats older than this with their digests, and joins old daily digests into weekly ones. */
   shorten(before: number, now = Date.now()): number {
-    this.digest(now); const cut = Math.min(midnight(before), midnight(now)); let gone = 0;
+    this.sees = 'rest'; this.digest(now); const cut = Math.min(midnight(before), midnight(now)); let gone = 0;
     transaction(this.db, () => {
-      gone = Number(this.db.prepare('DELETE FROM messages WHERE at < ?').run(cut).changes); const weeks = new Map<number, Digest[]>(), old = Math.min(cut, back(midnight(now), 60));
+      gone = Number(this.db.prepare("DELETE FROM messages WHERE room<>'talk' AND at < ?").run(cut).changes); const weeks = new Map<number, Digest[]>(), old = Math.min(cut, back(midnight(now), 60));
       for (const r of this.db.prepare("SELECT * FROM digests WHERE period='day' AND until<=?").all(old) as Row[]) { const d = new Date(r.start); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); const w = midnight(d.getTime()); weeks.set(w, [...(weeks.get(w) ?? []), { start: r.start, until: r.until, said: r.said, topics: parsed<string[]>(r.topics, []), lines: parsed<string[]>(r.lines, []) }]); this.db.prepare('DELETE FROM digests WHERE id=?').run(r.id); }
       for (const [start, list] of weeks) { const had = this.digests(start, start + 1).filter((d) => d.start === start); const all = [...had, ...list]; this.save('week', { start, until: midnight(start + 7 * DAY + DAY / 2), said: all.reduce((n, d) => n + d.said, 0), topics: topicsOf(all.map((d) => d.topics.join(' ')), 8), lines: keySentences(all.flatMap((d) => d.lines), 10) }); }
     });
@@ -50,7 +53,7 @@ export class ArchiveService {
     let gone = 0; if (s.compact === 'big' && this.bytes() > s.storageLimit * 1e6) for (const days of [180, 90, 30, 14, 7]) { if (this.old(back(now, days))) gone += this.shorten(back(now, days), now); if (this.bytes() < s.storageLimit * 0.7e6) break; }
     return gone;
   }
-  private old(before: number): boolean { return Boolean(this.db.prepare('SELECT 1 FROM messages WHERE at < ? LIMIT 1').get(midnight(before))); }
+  private old(before: number): boolean { return Boolean(this.db.prepare("SELECT 1 FROM messages WHERE room<>'talk' AND at < ? LIMIT 1").get(midnight(before))); }
   bytes(): number { return (this.db.prepare('PRAGMA page_count').get() as Row).page_count * (this.db.prepare('PRAGMA page_size').get() as Row).page_size; }
   info(): StorageInfo { const n = (sql: string) => (this.db.prepare(sql).get() as Row).n as number; return { bytes: this.bytes(), messages: n('SELECT COUNT(*) AS n FROM messages'), digests: n('SELECT COUNT(*) AS n FROM digests') }; }
   /** A digest comes from chats, so clearing the chats clears it too. */
@@ -60,7 +63,7 @@ export class ArchiveService {
   /** The person's own earlier sentences that fit these words best. */
   find(topic: string, from: number, until: number, most = 2, needed = 0.5): { text: string; at: number }[] {
     const words = [...new Set(topicWords(topic))]; if (!words.length) return []; const like = words.map(() => "text LIKE ? ESCAPE '\\'").join(' OR ');
-    const rows = this.db.prepare(`SELECT text, at FROM messages WHERE role='user' AND at>=? AND at<? AND (${like}) ORDER BY id DESC LIMIT 400`).all(from, until, ...words.map((w) => `%${w.replace(/[\\%_]/g, '\\$&')}%`)) as { text: string; at: number }[];
+    const rows = this.db.prepare(`SELECT text, at FROM messages WHERE ${this.where} AND role='user' AND at>=? AND at<? AND (${like}) ORDER BY id DESC LIMIT 400`).all(from, until, ...words.map((w) => `%${w.replace(/[\\%_]/g, '\\$&')}%`)) as { text: string; at: number }[];
     const kept = this.digests(from, until).flatMap((d) => d.lines.map((text) => ({ text, at: d.start }))), seen = new Set<string>(), hits: { text: string; at: number; n: number }[] = [];
     for (const r of [...rows, ...kept]) { if (TENDER.test(r.text) || recallRequest(r.text, until)) continue; const has = new Set(topicWords(r.text)), n = words.filter((w) => has.has(w)).length; if (n / words.length < needed || seen.has(r.text)) continue; seen.add(r.text); hits.push({ text: r.text.length > 220 ? keySentences([r.text], 1)[0] ?? r.text.slice(0, 200) : r.text, at: r.at, n }); }
     return hits.sort((a, b) => b.n - a.n || b.at - a.at).slice(0, most).map(({ text, at }) => ({ text, at }));
@@ -76,7 +79,7 @@ export class ArchiveService {
     return `${a.when ? a.when[0]!.toUpperCase() + a.when.slice(1) : 'Last time'} we talked about ${join(topics)}.${lines.length ? ` You told me: “${lines.join(' ')}”` : ''}`;
   }
   /** The newest day before today on which there was a chat. */
-  lastDay(now: number): number | null { const m = (this.db.prepare("SELECT MAX(at) AS at FROM messages WHERE role='user' AND at<?").get(midnight(now)) as Row).at, d = (this.db.prepare('SELECT MAX(start) AS at FROM digests').get() as Row).at; const at = Math.max(m ?? 0, d ?? 0); return at ? midnight(at) : null; }
+  lastDay(now: number): number | null { const m = (this.db.prepare(`SELECT MAX(at) AS at FROM messages WHERE ${this.where} AND role='user' AND at<?`).get(midnight(now)) as Row).at, d = this.sees === 'talk' ? 0 : (this.db.prepare('SELECT MAX(start) AS at FROM digests').get() as Row).at; const at = Math.max(m ?? 0, d ?? 0); return at ? midnight(at) : null; }
 }
 const topicWords = (t: string): string[] => { const c = content(t); return c.length ? c : (t.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []).map(stem); };
 const low = (t: string) => (/^(?:On|Last|Yester|Earl|To)/.test(t) ? t[0]!.toLowerCase() + t.slice(1) : t), join = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : l[0] ?? 'a few things');

@@ -28,7 +28,7 @@ const SILENT_ALONG = 15 * 60_000;
 export class VoiceService {
   state: VoiceState = 'off'; target: VoiceTarget = 'chat'; private turn = 0; private speaking = ''; private playing = false; private queued = false; private userTalking = false; private silent: ReturnType<typeof setTimeout> | null = null; private bargeIn: ReturnType<typeof setTimeout> | null = null; private stamp = { end: 0, sent: 0 }; private timing: TurnTiming = { listen: 0, transcribe: 0, firstWord: 0, firstSound: 0 };
   readonly timings: TurnTiming[] = []; private listener: Helper; private speaker: Helper;
-  private o: { models: string; settings: () => Settings; emit: Emit; heard: (text: string, timing: SpeechTiming, target: VoiceTarget) => void; interrupted: () => void; /** It heard a voice but not the words. `times` counts misses in a row. */ unclear: (times: number) => void; /** Listening along has begun or ended. */ along: (on: boolean) => void };
+  private o: { models: string; settings: () => Settings; emit: Emit; heard: (text: string, timing: SpeechTiming, target: VoiceTarget) => void; interrupted: () => void; /** It heard a voice but not the words. `times` counts misses in a row. */ unclear: (times: number) => void; /** Listening along has begun or ended. */ along: (on: boolean) => void; /** Someone is in a call, so nothing is said aloud. */ hushed?: () => boolean; /** They stopped for a moment in a longer story and will go on. */ paused?: (seconds: number) => void };
   private misses = 0; private resting: ReturnType<typeof setTimeout> | null = null;
   constructor(o: VoiceService['o']) {
     this.o = o;
@@ -46,13 +46,17 @@ export class VoiceService {
     this.target = target; this.misses = 0; const along = target === 'along'; this.restLater(); if (this.state !== 'off') { this.hush(); }
     if (!along && this.o.settings().speakReplies && !this.plain) void this.speaker.start().catch(() => {}); // Ready before the first reply is.
     try { await this.listener.start(); } catch (error) { log('error', 'voice-start', { message: (error as Error).message }); this.o.emit('voice.problem', "I can't listen right now, but you can type to me."); return; }
-    this.userTalking = false; this.listener.send({ type: 'start', mode: along ? 'along' : target === 'chat' ? 'conversation' : 'manual' }); if (along) this.o.along(true);
+    this.userTalking = false; this.listener.send({ type: 'start', mode: along ? 'along' : target === 'chat' ? 'conversation' : 'manual', patience: this.patience }); if (along) this.o.along(true);
     // "Listening" is shown when sound really arrives, so nobody talks to a microphone that is still opening.
     this.opening?.(false); let late: ReturnType<typeof setTimeout> | undefined; const open = new Promise<boolean>((done) => { this.opening = done; late = setTimeout(() => done(false), OPENING); }), mine = this.opening;
     this.o.emit('audio.capture', { on: true, device: this.o.settings().microphone, system: along }); const heard = await open; clearTimeout(late); if (this.opening !== mine) return; this.opening = null;
     if (!heard) { this.stop(); this.o.emit('voice.problem', "I can't hear anything from your microphone. Check it in Settings, or type to me."); }
   }
   private opening: ((heard: boolean) => void) | null = null;
+  /** People who tell something personal need longer pauses than those who give an order. */
+  private get patience(): number { return { general: 0.85, practice: 1.3, talk: 1.7 }[this.o.settings().room]; }
+  /** The part of the chat changed while the microphone was on. */
+  patient(): void { if (this.state !== 'off') this.listener.send({ type: 'patience', seconds: this.patience }); }
   finishTurn(): void { this.listener.send({ type: 'finish' }); }
   /** The last words of a film are still being understood, so listening along ends a moment later. */
   stop(): void {
@@ -72,7 +76,7 @@ export class VoiceService {
   say(text: string, last: boolean): void {
     // Its own voice would be heard as part of the film.
     if (this.target === 'along' && this.state !== 'off') return;
-    const s = this.o.settings(); if (!s.speakReplies || s.quiet) { if (last && this.state === 'thinking') this.set('listening'); return; }
+    const s = this.o.settings(); if (!s.speakReplies || s.quiet || this.o.hushed?.()) { if (last && this.state === 'thinking') this.set('listening'); return; }
     if (text && !this.timing.firstWord && this.stamp.end) this.timing.firstWord = Date.now() - this.stamp.end;
     const starts = !this.queued && !this.playing; this.queued = true; this.restLater(); if (text) this.speaking += ` ${text}`; const turn = this.turn;
     // One sentence at a time, so it starts talking after the first one instead of after the whole answer.
@@ -111,7 +115,9 @@ export class VoiceService {
       if (this.state === 'off') return; if (this.userTalking) this.yield(); else if (Date.now() < this.hearing) this.giveWay(); }
   private fromListener(m: any): void {
     if (m.type === 'level') { this.o.emit('voice.level', m.value); return; }
+    if (m.type === 'speech') this.o.emit('voice.speech', Boolean(m.on)); if (m.type === 'pause') { this.o.paused?.(Number(m.seconds) || 0); return; }
     if (m.type === 'stopped') { if (this.ending) this.halt(); return; }
+    if (m.type === 'listener') { log('warn', 'listener-replaced', { name: m.name, message: m.why }); return; }
     if (this.target === 'along') {
       if (m.type === 'speech') this.resetSilence(); else if (m.type === 'turn' && m.clear !== false && this.state !== 'off') { this.o.emit('voice.heard', { text: m.text, target: 'along' }); this.o.heard(m.text, m.timing as SpeechTiming, 'along'); } else if (m.type === 'error') log('warn', 'listen-error', { message: m.message });
       return;

@@ -51,7 +51,7 @@ cd Quibbit
 npm install
 ```
 
-**Step 5. Fetch the speech files.** About 320 MB, once. Skip this if the `models` folder already has `whisper` and `kokoro` in it.
+**Step 5. Fetch the speech files.** About 355 MB, once. Skip this if the `models` folder already has `tinyasr`, `whisper` and `kokoro` in it.
 
 ```powershell
 npm run models
@@ -128,18 +128,61 @@ From now on it comes back by itself when you sign in to your computer. Keep the 
 
 ## 3. Every day
 
+**Just say it.** Everything it can do, you can ask for in your own words, by voice or in the chat. No fixed commands to learn, and no AI needed for it. More examples are in the app under Settings, How to use me. Several things in one sentence work too: "Turn on no sleep, be quiet during calls and remind me at 6 to call mum."
+
+| To | Say, for example |
+|---|---|
+| Keep the computer awake | "Turn on no sleep for 2 hours", "The screen can sleep" |
+| Know when a job ends | "Tell me when my program is done" |
+| Fix copied English | "Fix the English I copied" |
+| Check the computer | "How much battery is left?", "How much memory is free?" |
+| Learn a topic in order | "Make a plan to learn about system design" |
+| Stay private | "Hide me from screen sharing", "Be quiet during my calls" |
+| Change the kind of chat | "Switch to conversation mode", "Start practice mode", "Go back to general" |
+
+Deleting a chat or its memory always asks you first.
+
+**Three kinds of chat**
+
+| Tab | For |
+|---|---|
+| **General** | Questions, reminders, lists, tricks, small talk |
+| **Practice** | It asks, you answer. It tells you one thing to improve, then asks the next question |
+| **Conversation** | A friend who listens. No English corrections. It says back what it understood, and gives ideas only when you want them. Say "just listen" and it stops asking |
+
+It changes between them by itself, also when you talk straight to the otter: something heavy opens Conversation, a topic to practise opens Practice. Turn that off under Settings, About you, "Switch by itself". What you say in Conversation stays there. It is not used for memory, history, reports or practice, unless you turn on "Connect Conversation with the rest". The otter is a good listener, not a doctor. When someone is in danger, it says where to find real help.
+
+**You see that it hears you.** While the microphone is on, bars move above the otter and in the chat. They turn coloured when it hears a voice. Flat bars mean no sound arrives. In Conversation it waits longer when you stop to think.
+
+**Any topic, step by step.** On the Practice page, type a topic and choose "Plan it step by step". You get the steps in order, from the basics to the hard parts, and each one is ticked when you have practised it.
+
+**Without an AI.** If the AI is missing or does not answer, the chat shows a warning at the top. Reminders, lists, notes, settings, practice paths, corrections and Conversation go on working. Only open questions get simpler answers.
+
 **It is always there.** The otter and its ball come back by themselves after the lock screen, sleep, a restart or a shutdown. On the lock screen itself nothing can show, and reminders that rang meanwhile appear when you are back. If you quit it, or do not see it, tap the shortcut.
 
 **It keeps out of your way.** When you type or scroll in any app and the otter is in the way, it waits a moment, walks slowly to a place just beside your work, and stays there quietly. The ball rolls there too. It starts no small talk meanwhile. After about 40 quiet seconds it goes on with its own life. Put it down somewhere yourself and it stays there. It never reads your keys or your text: it only knows that the computer is being used while the pointer rests.
 
 **It uses your windows (Windows only).** Now and then it climbs the line of a split screen, holds on to the side of a window, sits on top of one, or jumps from one to the next. It keeps off the window you work in. Say "climb" to see it. During a full-screen film, game or presentation it goes away, and comes back afterwards or when a reminder is due. For this it reads only where windows are, never their titles or what is in them, and nothing is stored or sent.
 
-Two keyboard shortcuts work in every app (on a Mac, use `Cmd` instead of `Ctrl`):
+**Presentations (Windows only).** While something fills a screen, a reminder makes no sound and says only "You have a reminder". The words come when the full screen ends, or at once if you press **Show it**.
+
+**Calls (Windows only).** While another program uses the microphone, the otter does not speak, makes no sound and starts no chat. Reminders still show, silently. If you talk to it then, it answers in writing.
+
+**Sharing your screen.** You see the otter, but Teams, Zoom, Meet and other programs that capture the screen do not get it. Your own screenshots leave it out too. The right-click menu can still be seen while it is open. It works on Windows 10 (version 2004) and later. Newer Macs can still show it, and Linux always does.
+
+**Fix the English you copied.** Copy a sentence in any app, such as an email or a Teams message, and press `Ctrl+Alt+G`. The otter shows the corrected text and why, and nothing else opens. Press **Copy it**, then paste. The mistakes count in your progress, but the text itself is not kept. It reads the clipboard only when you press the keys, and leaves passwords and keys alone. With a very small AI model it finds only common mistakes. A bigger model finds more. An online model sees the text only if you allowed documents to be shared online. Bold text and colours are lost when you paste.
+
+**Tell me when it's done.** Right-click the otter, choose **Tell me when it's done…** and tick a running program, such as a training or an agent. You get a notice when it ends. It cannot know whether the job went well. The list is read only when you ask, and shows program and script names, never the rest of a command.
+
+**Before a long job breaks.** It warns you when memory stays almost full, when less than 5 GB of disk is left, and when the battery reaches 20, 10 and 5 percent while No sleep is on.
+
+Three keyboard shortcuts work in every app (on a Mac, use `Cmd` instead of `Ctrl`):
 
 - `Ctrl+Shift+N` opens Quibbit, ready to type. Press it again to put the window away.
 - `Ctrl+Shift+Space` turns the microphone on or off.
+- `Ctrl+Alt+G` corrects the text you copied.
 
-Change or turn off both under Settings, Otter, Keyboard shortcuts: click one and press the keys you want, such as `Ctrl+Alt+N`. A few keys that the system needs are refused, and it tells you. While Quibbit runs, its shortcut wins over the same keys in other programs. `Ctrl+Shift+N` is also a private window in Chrome and Edge, and a new folder in File Explorer, so choose other keys if you use those.
+Change or turn off each under Settings, Otter, Keyboard shortcuts: click one and press the keys you want, such as `Ctrl+Alt+N`. A few keys that the system needs are refused, and it tells you. While Quibbit runs, its shortcut wins over the same keys in other programs. `Ctrl+Shift+N` is also a private window in Chrome and Edge, and a new folder in File Explorer, so choose other keys if you use those.
 
 The window has six pages: **Chat, Notes, Practice, Progress, History, Settings**. At the top right are the way back and the switch between light and dark.
 
@@ -193,6 +236,7 @@ You can say or type all of these.
 | Change the answers | "Keep it short", "Longer answers" |
 | Change the otter | "Stay at the bottom", "Walk on the bottom and sides", "Use all four sides", "I'll call you Mochi", "Dance", "Climb", "Swing", "Play with the ball", "Build a snowman", "Show me your kite", "Put on your hat", "Take off your hat" |
 | Save battery | "Save battery", "Battery saver off" |
+| Keep the screen and computer awake for a long job | "Don't let my computer sleep", "Keep my computer awake for 2 hours", "The screen can sleep". Or right-click the otter, then No sleep |
 | Move to a new laptop | "Export everything", "I got a new laptop" |
 | Ask about English | "Is this correct: I have went there", "Say it better: I want leave tomorrow", "How to pronounce comfortable", "How do you spell necessary?", "Explain present perfect tense", "How do I say no politely?" |
 | Find or fix something | "Find my note about wifi", "Cancel it", "Bring it back", "Another one", "What did I just say?", "What did I say wrong?" |
@@ -237,10 +281,13 @@ Open them from the otter's right-click menu. They are in five groups: **Otter**,
 | Quiet mode | Sits still and silent. Reminders still show, and it still plays when you hold the ball near it | Off |
 | Look | Normal, or one of six: Winter, Spring, Summer, Rainy, Autumn, Celebration. Each has 40 things, eight for each place, and you choose which ones it uses. Every place also has **None**. "Follow the season" changes the look with the date and the place where you live | Normal |
 | Small sounds | Every thing, trick and saved item has its own sound. The otter never makes one just to get attention | On |
-| Keyboard shortcuts | Open Quibbit, and the microphone on or off, from any app | `Ctrl+Shift+N`, `Ctrl+Shift+Space` |
+| Keyboard shortcuts | Open Quibbit, the microphone on or off, and fix the English you copied, from any app | `Ctrl+Shift+N`, `Ctrl+Shift+Space`, `Ctrl+Alt+G` |
+| Hide me when I share my screen | You see the otter, others do not | On |
+| Quiet during calls | Silent while another program uses the microphone (Windows) | On |
 | Shortcut on the desktop | Opens Quibbit with one tap | On |
 | Closing the window opened from the shortcut | Keeps the otter, asks, or closes everything | Keeps the otter |
 | Always ready to talk | Keeps voice and AI loaded, about 1 GB | Off |
+| No sleep | Keeps the screen and computer awake, for example while a training or an agent runs. It is also in the menu when you right-click the otter, where you choose 1 hour, 4 hours, until 7 in the morning, or until you turn it off. It goes on after a restart. Closing the lid or choosing Sleep still puts the computer to sleep. Your screen stays open for others too, so lock it when you leave | Off |
 | Start when the computer starts | On, off | On |
 | **Drink water** | Off, or every 30 to 120 minutes | Every hour, 8 glasses |
 | Get up and move | Off, or every 30 to 90 minutes | Every 45 minutes |
@@ -390,6 +437,9 @@ How the code is organised, and how to add things, is in [docs/architecture.md](d
 | The ball does not turn red | Allow the microphone in your system's privacy settings, then pick it under Settings, Voice |
 | "I didn't catch that" again and again | Turn off a loud fan, TV or music, because noise is what it mishears most. Check under Settings, Voice that the right microphone is chosen; a headset is best. Soft and fast speech are fine. It understands spoken English only |
 | It writes but does not speak | Turn on "Speak replies" and turn off Quiet mode |
+| It is silent during a call | It hears that another program uses the microphone. Turn off "Quiet during calls" under Settings, Otter, if you want its voice |
+| `Ctrl+Alt+G` does nothing | Another program may use these keys. Settings, Otter, Keyboard shortcuts says so. Choose others there |
+| The otter is missing in my screenshot | Turn off "Hide me when I share my screen" under Settings, Otter |
 | Answers start slowly | Choose "Computer's voice", plug in the charger, or turn on "Always ready to talk" |
 | "AI not ready" | Choose or download a model in Settings |
 | It says wrong things | Use a bigger local model or an online one |

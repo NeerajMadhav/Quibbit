@@ -9,6 +9,7 @@ Quibbit includes or uses the work below. Each keeps its own licence.
 | sherpa-onnx, pdf.js | Apache-2.0 | github.com/k2-fsa/sherpa-onnx, mozilla.github.io/pdf.js |
 | ONNX Runtime, napi-rs canvas | MIT | github.com/microsoft/onnxruntime |
 | Mammoth | BSD-2-Clause | github.com/mwilliamson/mammoth.js |
+| TinyASR speech recognition: program and model, unchanged | Apache-2.0 | github.com/dkaraush/tinyasr |
 | Whisper base.en speech recognition | MIT | github.com/openai/whisper |
 | Silero voice detection | MIT | github.com/snakers4/silero-vad |
 | Kokoro v0.19 voice, and its US English word list | Apache-2.0 | huggingface.co/hexgrad, huggingface.co/csukuangfj/kokoro-multi-lang-v1_0 |

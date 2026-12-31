@@ -13,7 +13,10 @@ export type VoiceState = 'off' | 'listening' | 'thinking' | 'speaking';
 export type VoiceTarget = 'chat' | 'practice' | 'lesson' | 'along';
 
 export interface ChatCard { type: 'reminder' | 'note' | 'todo' | 'practice' | 'choice' | 'problem' | 'report'; id?: number; title: string; detail?: string; options?: string[]; action?: 'settings' | 'retry' }
-export interface ChatMessage { id: number; role: 'user' | 'assistant'; text: string; at: number; card?: ChatCard | null; via?: string | null }
+export interface ChatMessage { id: number; role: 'user' | 'assistant'; text: string; at: number; card?: ChatCard | null; via?: string | null; room?: Room }
+/** General is for everything, practice has a mentor, and in a talk it only listens and talks like a friend. */
+export type Room = 'general' | 'practice' | 'talk';
+export interface LearningPath { id: number; topic: string; style: StyleId; steps: { title: string; done: boolean }[] }
 
 export interface Correction { said: string; better: string; why: string; from: 'rule' | 'model' }
 
@@ -48,30 +51,34 @@ export interface Learned { facts: Memory[]; habits: Habit[]; noticing: { word: s
 export interface ReviewItem { id: number; front: string; back: string; dueAt: number; step: number; steps: number }
 export interface DocumentInfo { id: number; name: string; kind: 'resume' | 'source' | 'job'; sections: number; createdAt: number }
 
-export interface EngineStatus { ok: boolean; provider: 'builtin' | 'ollama' | 'server' | 'online'; label: string; problem?: string; fix?: 'download' | 'connect' | 'start-ollama' | 'settings'; basic: boolean }
+export interface EngineStatus { ok: boolean; provider: 'builtin' | 'ollama' | 'server' | 'online'; label: string; problem?: string; /** It is chosen, but its last answer failed, for example because Ollama is closed. Gone with the next good answer. */ trouble?: string; fix?: 'download' | 'connect' | 'start-ollama' | 'settings'; basic: boolean }
 export interface LocalModel { id: string; label: string; path: string; bytes: number; installed: boolean; basic: boolean; note: string; /** The address of the app that runs it. */ server?: string }
 export interface DownloadProgress { id: string; received: number; total: number; state: 'running' | 'paused' | 'done' | 'failed'; error?: string }
 export interface TurnTiming { listen: number; transcribe: number; firstWord: number; firstSound: number }
 
 export interface Settings {
+  /** Which part of the chat is open. */ room: Room; /** Goes to the fitting part by itself. */ autoRoom: boolean; /** What is said in a talk may be used everywhere else. */ linkTalks: boolean;
   petName: string; name: string; onboarded: boolean; mode: 'local' | 'online'; localEngine: 'builtin' | 'ollama' | 'server'; localModel: string; ollamaModel: string;
   /** Another model app on this computer, such as LM Studio. */ serverUrl: string; serverModel: string; /** Goes online when no model on this computer can answer. */ onlineBackup: boolean;
   onlineBaseUrl: string; onlineModel: string; onlineConsent: boolean; shareDocumentsOnline: boolean; shareMemoryOnline: boolean; onlineNoCollection: boolean;
   speakReplies: boolean; voice: number; speed: number; volume: number; microphone: string;
-  quiet: boolean; /** `auto` follows the day, see features/pet/levels.ts. */ activity: 'sleepy' | 'calm' | 'normal' | 'playful' | 'hyper' | 'auto'; size: 1 | 2 | 2.5 | 3 | 4; /** Colour theme of every window, see shared/colors.ts. */ color: import('./colors.ts').ColorId; /** Light or dark windows. `system` does what the computer does. */ theme: 'system' | 'light' | 'dark'; startAtLogin: boolean; desktopShortcut: boolean; /** What closing the window opened from the desktop does: ask, keep the otter, or stop everything. */ closing: 'ask' | 'keep' | 'quit'; /** Keyboard shortcuts for every app, see keys.ts. Empty is off. */ openKeys: string; talkKeys: string; useMemory: boolean; keepDays: 0 | 30 | 90;
+  quiet: boolean; /** `auto` follows the day, see features/pet/levels.ts. */ activity: 'sleepy' | 'calm' | 'normal' | 'playful' | 'hyper' | 'auto'; size: 1 | 2 | 2.5 | 3 | 4; /** Colour theme of every window, see shared/colors.ts. */ color: import('./colors.ts').ColorId; /** Light or dark windows. `system` does what the computer does. */ theme: 'system' | 'light' | 'dark'; startAtLogin: boolean; desktopShortcut: boolean; /** What closing the window opened from the desktop does: ask, keep the otter, or stop everything. */ closing: 'ask' | 'keep' | 'quit'; /** Keyboard shortcuts for every app, see keys.ts. Empty is off. */ openKeys: string; talkKeys: string; fixKeys: string; useMemory: boolean; keepDays: 0 | 30 | 90;
   /** Minutes between care reminders. 0 is off. */
   water: number; waterGoal: number; move: number; eyes: number; lateNudge: boolean; posture: number; hands: number; walk: number; /** The hour of lunch, 0 is off. */ lunch: number; /** Minutes before a reminder to say "get ready", 0 is off. */ headsUp: 0 | 5 | 10 | 15 | 30; /** Minutes the Focus button starts with. */ focusMinutes: number; /** Saves battery: `auto` does so while it runs on battery. */ saver: 'auto' | 'on' | 'off';
   /** Optional facts the user pasted, one "Label: value" per line. */
   /** How the otter is dressed. `season` changes with the time of year. */ look: 'normal' | 'season' | Look; /** The things chosen for each look, by id. A look that is missing has its first set. */ things: Partial<Record<Look, string[]>>;
   /** On: the AI answers everything open. Off: checked answers come first, and the AI only helps when there is none. */ aiFirst: boolean;
-  about: string; sounds: boolean; /** Keeps voice and AI loaded: quicker first reply, much more memory. */ alwaysReady: boolean;
+  about: string; sounds: boolean; /** Keeps voice and AI loaded: quicker first reply, much more memory. */ alwaysReady: boolean; /** The screen and the computer do not go to sleep by themselves. */ keepAwake: boolean; /** When that ends by itself, 0 is never. */ awakeUntil: number; /** Not in the picture that others see of a shared screen. */ hideShared: boolean; /** Silent while another program uses the microphone. */ quietCalls: boolean;
   replyLength: 'short' | 'normal' | 'long'; /** Which edges of the screen it may walk on. */ roam: 'all' | 'sides' | 'floor'; /** How often a day it may start a chat by itself. */ starts: 0 | 2 | 5;
   /** When old chats are replaced by short digests, and the size in MB that triggers it. */ compact: 'off' | 'big' | 'month' | 'week'; storageLimit: 50 | 100 | 250;
 }
 
 /** What the character's speech bubble shows. Buttons let the user answer without opening a window. */
 export interface BubbleButton { label: string; do: 'send' | 'undo' | 'talk' | 'type' | 'open' | 'care'; value?: string }
-export interface Bubble { type: 'say' | 'reminder'; id?: number; title: string; detail?: string; buttons?: BubbleButton[] }
+export interface Bubble { type: 'say' | 'reminder' | /** A corrected text, with the reasons in `detail`. */ 'fix'; id?: number; title: string; detail?: string; buttons?: BubbleButton[] }
+
+/** A running program someone waits for. `busy` is its processor time in seconds. */
+export interface Job { pid: number; name: string; script: string; started: number; busy: number }
 
 export type HistoryKind = 'chat' | 'reminder' | 'todo' | 'note' | 'practice' | 'lesson' | 'memory' | 'document' | 'play' | 'care' | 'focus' | 'reflect';
 /** `until` is null when no timer runs. `today` is minutes of focus since midnight. */
@@ -104,6 +111,6 @@ export type Side = 'floor' | 'left' | 'right' | 'top';
 /** How the otter feels overall. It comes from its needs, not from a script. */
 export type Feeling = 'calm' | 'playful' | 'sleepy' | 'lonely' | 'curious' | 'grumpy' | 'happy';
 
-export type KeyName = 'openKeys' | 'talkKeys';
+export type KeyName = 'openKeys' | 'talkKeys' | 'fixKeys';
 /** Whether each keyboard shortcut really works now. */
 export type KeyState = Record<KeyName, boolean>;

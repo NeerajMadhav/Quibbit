@@ -82,6 +82,11 @@ const migrations = [`
 `, `
   -- Good AI answers to general questions, to be used again. See ai/cache.ts.
   CREATE TABLE answers (kind TEXT NOT NULL, mark TEXT NOT NULL, model TEXT NOT NULL, via TEXT NOT NULL, text TEXT NOT NULL, used INTEGER NOT NULL, times INTEGER NOT NULL, UNIQUE(kind, mark, model));
+`, `
+  -- Which part of the chat a message belongs to: general, practice or talk. Talks are kept apart from everything else.
+  ALTER TABLE messages ADD COLUMN room TEXT NOT NULL DEFAULT 'general';
+  CREATE INDEX messages_by_room ON messages (room, id);
+  CREATE TABLE paths (id INTEGER PRIMARY KEY, topic TEXT NOT NULL, style TEXT NOT NULL, steps TEXT NOT NULL, created_at INTEGER NOT NULL);
 `];
 
 export type Db = DatabaseSync;

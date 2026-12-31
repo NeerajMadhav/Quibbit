@@ -14,7 +14,7 @@ jobs:
       - run: npm run check
       - run: npm run build
       - uses: actions/cache@v4
-        with: { path: models, key: speech-1 }
+        with: { path: models, key: speech-2 }
       - run: npm run models
       - run: node scripts/make-test-speech.mts
       # These need no language model. Voice and AI replies are tested on a real laptop.

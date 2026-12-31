@@ -69,6 +69,19 @@ const petWindow = (r: Running) => r.app.evaluate(({ BrowserWindow, screen }) => 
 const mood = (r: Running) => r.pet.locator('#otter').getAttribute('data-mood');
 const tapAt = async (r: Running) => { const b = (await r.pet.locator('#otter').boundingBox())!; await r.pet.mouse.click(b.x + b.width / 2, b.y + b.height * 0.55); };
 
+test('No sleep in the right-click menu keeps the screen on, also after a restart, until it is turned off', async () => {
+  const blocked = (r: Running) => r.app.evaluate(({ powerSaveBlocker }) => Array.from({ length: 20 }, (_, i) => i).some((i) => powerSaveBlocker.isStarted(i))), r = await launch({ settings: { quiet: true } });
+  // The system draws the menu, so it is caught before it opens.
+  await r.app.evaluate(({ Menu }) => { const real = Menu.buildFromTemplate.bind(Menu); Menu.buildFromTemplate = (t) => { const m = real(t); (globalThis as any).menu = m; m.popup = () => {}; return m; }; });
+  const item = async () => { await r.app.evaluate(() => { (globalThis as any).menu = null; }); await r.pet.locator('#otter').dispatchEvent('contextmenu'); await expect.poll(() => r.app.evaluate(() => Boolean((globalThis as any).menu))).toBe(true); return r.app.evaluate(() => (globalThis as any).menu.items.find((i: any) => i.label.startsWith('No sleep')).label as string); };
+  const press = async (label: string) => { await item(); await r.app.evaluate((_, l) => (globalThis as any).menu.items.find((i: any) => i.label.startsWith('No sleep')).submenu.items.find((i: any) => i.label === l).click(), label); };
+  expect(await item()).toBe('No sleep'); expect(await blocked(r)).toBe(false); await press('For 1 hour'); await expect.poll(() => blocked(r)).toBe(true); await expect(r.pet.getByText(/keep the screen and computer awake until .*\d/)).toBeVisible(); expect(await item()).toMatch(/^No sleep \(until .*\d/);
+  await press('Off'); await expect.poll(() => blocked(r)).toBe(false); expect(await item()).toBe('No sleep'); await press('Until I turn it off'); await expect.poll(() => blocked(r)).toBe(true); expect(await item()).toBe('No sleep (on)');
+  // An end that passed while it was closed counts too, and an end that comes while it runs is kept.
+  const timed = await launch({ settings: { keepAwake: true, awakeUntil: Date.now() + 1500 } }); await expect.poll(() => blocked(timed)).toBe(true); await timed.app.close(); await new Promise((ok) => setTimeout(ok, 1500)); const later = await launch({ folder: timed.folder }); expect(await blocked(later)).toBe(false); expect(await later.call('settings.get')).toMatchObject({ keepAwake: false, awakeUntil: 0 }); await later.app.close();
+  await r.app.close(); const again = await launch({ folder: r.folder }); expect(await blocked(again)).toBe(true); await again.call('chat.send', { text: 'the screen can sleep' }); await expect.poll(() => blocked(again)).toBe(false); await again.app.close();
+});
+
 test('tapping, typing and tricks all work beside the otter, without opening a window', async () => {
   const r = await launch({ settings: { quiet: true } }), { pet, app } = r; await alone(r); const seen: string[] = [];
   await pet.waitForTimeout(500); await tapAt(r); await expect(pet.locator('#bubble')).toBeVisible(); await expect(pet.getByRole('button', { name: 'Type' })).toBeVisible(); expect((await petWindow(r)).keyboard).toBe(false); if (shots) await pet.screenshot({ path: `${shots}/tap.png`, omitBackground: true });

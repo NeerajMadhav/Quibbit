@@ -7,7 +7,7 @@ export function looksUnfinished(text: string): boolean {
   return /(?:^|\s)(?:and|but|or|so|because|if|when|then|that|which|the|a|an|to|of|in|on|at|for|with|from|my|your|our|their|is|are|was|were|i|um|uh|like|about|my name is|kind of)$/.test(t) || /…$|\.\.\.$/.test(text.trim());
 }
 
-/** Whisper invents these for silence or noise. */
+/** Speech recognition invents these for silence or noise. */
 export function tidyTranscript(text: string): string {
   const t = text.replace(/\[[^\]]*\]|\([^)]*\)|♪[^♪]*♪?/g, ' ').replace(/\s+/g, ' ').trim();
   return /^(?:thanks for watching[.!]?|thank you for watching[.!]?|you[.]?|\.+|bye[.!]?|subtitles by.*)$/i.test(t) ? '' : t;

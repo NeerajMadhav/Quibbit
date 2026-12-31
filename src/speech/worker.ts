@@ -10,7 +10,9 @@ import { createRequire } from 'node:module';
 import { OTTER, OTTER_VOICE } from '../shared/body.ts';
 import { Phonemizer, parseLexicon } from './phonemes.ts';
 import { Leveler } from './level.ts';
+import { openTiny } from './tinyasr.ts';
 import { clarity, looksUnfinished, tidyTranscript } from './turns.ts';
+import { Listeners } from './listeners.ts';
 
 const port = process.parentPort, [role, models] = process.argv.slice(2) as [string, string];
 const sherpa = createRequire(__filename)('sherpa-onnx-node');
@@ -19,20 +21,29 @@ const RATE = 16_000, WINDOW = 512, LEAD = 0.6 * RATE;
 /** Silence after the words. The recogniser writes only a few words per second of sound, so fast speech lost its end without it. */
 const TAIL = 1.5 * RATE;
 
+const peakOf = (s: Float32Array): number => { let peak = 0; for (const v of s) peak = Math.max(peak, Math.abs(v)); return peak; };
+/** Lifts a voice that is quieter than `under` to a normal level. Whisper mishears it otherwise. */
+const lift = (s: Float32Array, under: number): void => { const peak = peakOf(s); if (peak > 0.001 && peak < under) { const k = Math.min(25, 0.6 / peak); for (let i = 0; i < s.length; i++) s[i]! *= k; } };
+
 function listen(): void {
   const w = join(models, 'whisper', 'sherpa-onnx-whisper-base.en');
-  const recognizer = new sherpa.OfflineRecognizer({ featConfig: { sampleRate: RATE, featureDim: 80 }, modelConfig: { whisper: { encoder: join(w, 'base.en-encoder.int8.onnx'), decoder: join(w, 'base.en-decoder.int8.onnx'), language: 'en', task: 'transcribe' }, tokens: join(w, 'base.en-tokens.txt'), numThreads: 4, provider: 'cpu' } });
+  const whisper = () => { const recognizer = new sherpa.OfflineRecognizer({ featConfig: { sampleRate: RATE, featureDim: 80 }, modelConfig: { whisper: { encoder: join(w, 'base.en-encoder.int8.onnx'), decoder: join(w, 'base.en-decoder.int8.onnx'), language: 'en', task: 'transcribe' }, tokens: join(w, 'base.en-tokens.txt'), numThreads: 4, provider: 'cpu' } });
+    return (samples: Float32Array): string => { const s = recognizer.createStream(), part = new Float32Array(samples.length + 4000 + TAIL); part.set(samples, 4000); lift(part, 0.45); s.acceptWaveform({ sampleRate: RATE, samples: part }); recognizer.decode(s); return recognizer.getResult(s).text as string; }; };
+  // TinyASR hears quiet speech well as it is, and worse when its noise is lifted with it. Only a whisper is lifted.
+  const tiny = () => { const hear = openTiny(models); return (samples: Float32Array): string => { const part = samples.slice(); lift(part, 0.1); return hear(part); }; };
+  /** Practice counts "um" and "uh". TinyASR always leaves them out, Whisper keeps about half, so there Whisper goes first. */
+  const first = () => (mode === 'manual' ? 'whisper' : undefined);
+  const listeners = new Listeners([{ name: 'tinyasr', open: tiny }, { name: 'whisper', open: whisper }], (name, why) => send({ type: 'listener', name, why })); listeners.begin();
   const newVad = () => new sherpa.Vad({ sileroVad: { model: join(models, 'silero_vad.onnx'), threshold: 0.35, minSilenceDuration: 0.25, minSpeechDuration: 0.12, windowSize: WINDOW, maxSpeechDuration: 25 }, sampleRate: RATE, numThreads: 1, provider: 'cpu' }, 60);
 
+  /** How long a silence ends a turn, in seconds. In a talk people stop to think, so it waits longer. */
+  let patience = 0.85;
   let vad = newVad(), level = new Leveler(), mode: 'conversation' | 'manual' | 'along' | 'off' = 'off', pending = new Float32Array(0), audio: Float32Array[] = [], kept = 0, dropped = 0, talking = false, quiet = 0, held = false;
   /** Quibbit itself is speaking. What is left of its own voice must not be lifted, or it would interrupt itself. */ let aloud = false;
   let segments: { start: number; end: number }[] = [];
   const reset = () => { vad = newVad(); level = new Leveler(); pending = new Float32Array(0); audio = []; kept = 0; dropped = 0; talking = false; quiet = 0; held = false; segments = []; };
 
-  const decode = (samples: Float32Array): string => { const s = recognizer.createStream(); s.acceptWaveform({ sampleRate: RATE, samples }); recognizer.decode(s); return recognizer.getResult(s).text as string; };
   let loudness = 0;
-  /** Quiet voices are lifted to a normal level first. Whisper mishears them otherwise. Returns how loud it was. */
-  const louder = (s: Float32Array): number => { let peak = 0; for (const v of s) peak = Math.max(peak, Math.abs(v)); if (peak > 0.001 && peak < 0.45) { const k = Math.min(25, 0.6 / peak); for (let i = 0; i < s.length; i++) s[i]! *= k; } return peak; };
   const join1 = (): Float32Array => { const all = new Float32Array(kept); let at = 0; for (const c of audio) { all.set(c, at); at += c.length; } return all; };
   /** Whisper reads at most 30 seconds at once, so long answers are cut at real pauses. */
   const transcribe = (): string => {
@@ -41,8 +52,8 @@ function listen(): void {
       const next = segments[i + 1], start = segments[from]!.start;
       if (next && next.end - start < 27 * RATE) continue;
       // The detector notices a soft first word late, so more is taken from before it, but never from the part that was read already.
-      const a = Math.max(0, start - dropped - LEAD, from ? segments[from - 1]!.end - dropped : 0), b = Math.min(all.length, segments[i]!.end - dropped + 4800), part = new Float32Array(b - a + 4000 + TAIL);
-      part.set(all.subarray(a, b), 4000); loudness = Math.max(loudness, louder(part)); texts.push(tidyTranscript(decode(part))); from = i + 1;
+      const a = Math.max(0, start - dropped - LEAD, from ? segments[from - 1]!.end - dropped : 0), b = Math.min(all.length, segments[i]!.end - dropped + 4800), part = all.subarray(a, b), spoken = segments.slice(from, i + 1).reduce((n, s) => n + s.end - s.start, 0) / RATE;
+      loudness = Math.max(loudness, peakOf(part)); texts.push(tidyTranscript(listeners.hear(part, spoken, first()))); from = i + 1;
     }
     return texts.filter(Boolean).join(' ');
   };
@@ -69,7 +80,8 @@ function listen(): void {
       if (now !== talking) { talking = now; send({ type: 'speech', on: now }); if (now) held = held && false; }
       collect(); quiet = talking ? 0 : quiet + WINDOW;
       if (!talking && !segments.length) while (kept > 2 * RATE) { dropped += audio[0]!.length; kept -= audio.shift()!.length; }
-      if (mode === 'conversation' && segments.length && !talking && quiet === Math.ceil(((held ? 2.4 : 0.85) * RATE) / WINDOW) * WINDOW) finish(false);
+      if (mode === 'conversation' && segments.length && !talking && quiet === Math.ceil(((held ? 2.4 : patience) * RATE) / WINDOW) * WINDOW) finish(false);
+      if (mode === 'conversation' && patience > 0.85 && segments.length && !talking && quiet === Math.ceil((0.85 * RATE) / WINDOW) * WINDOW) send({ type: 'pause', seconds: kept / RATE });
       if (mode === 'conversation' && held && !talking && quiet > 2.4 * RATE) finish(true);
       // Films and meetings hardly pause. Whisper reads 30 seconds at once, so a piece ends before that, at a short gap when there is one.
       if (mode === 'along' && segments.length && !talking && quiet > (kept > 12 * RATE ? 0.2 : 0.8) * RATE) finish(true); else if (mode === 'along' && kept > 27 * RATE) finish(true);
@@ -80,7 +92,7 @@ function listen(): void {
 
   port.on('message', ({ data: m }) => {
     try {
-      if (m.type === 'start') { mode = m.mode; aloud = false; reset(); } else if (m.type === 'audio') { if (mode !== 'off') feed(m.pcm); } else if (m.type === 'aloud') aloud = m.on; else if (m.type === 'finish') finish(true); else if (m.type === 'stop') { mode = 'off'; reset(); send({ type: 'stopped' }); }
+      if (m.type === 'start') { mode = m.mode; patience = m.patience ?? 0.85; aloud = false; reset(); listeners.begin(first()); } else if (m.type === 'audio') { if (mode !== 'off') feed(m.pcm); } else if (m.type === 'aloud') aloud = m.on; else if (m.type === 'patience') patience = m.seconds; else if (m.type === 'finish') finish(true); else if (m.type === 'stop') { mode = 'off'; reset(); send({ type: 'stopped' }); }
     } catch (error) { send({ type: 'error', message: String(error).slice(0, 200) }); reset(); }
   });
 }

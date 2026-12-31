@@ -52,7 +52,7 @@ npm run models
 npm start
 ```
 
-The second line fetches the speech files (about 320 MB) once. After that, the desktop shortcut is enough: it also brings in changed code by itself. The [guide](GUIDE.md) has every step of the installation, your first day, all settings, and how to remove it.
+The second line fetches the speech files (about 355 MB) once. After that, the desktop shortcut is enough: it also brings in changed code by itself. The [guide](GUIDE.md) has every step of the installation, your first day, all settings, and how to remove it.
 
 ## Install without Node
 
@@ -83,13 +83,13 @@ Very small models (under 1 GB) chat quickly but often state wrong facts. With on
 
 ## Limits
 
-- Whisper often leaves out "um" and "uh", so filler counts are approximate.
+- Speech recognition often leaves out "um" and "uh", so filler counts are approximate.
 - It understands spoken English only. Other languages mixed in may be written down as wrong English words.
 - Break, water and breathing reminders are general wellbeing nudges, not medical advice.
 - Pronunciation and accent are not scored.
 - It is a desktop app. Its window fits any width, but it does not install on phones or tablets.
 - On a Mac, starting with the computer works only in the installed app, not from the project folder.
-- It cannot tell when another app is presenting or full screen. Say "I'm in a meeting" first.
+- Only on Windows can it tell when another app is full screen or uses the microphone. Elsewhere, say "I'm in a meeting" first.
 - Quibbit is an AI and can be wrong. It is not a replacement for a teacher.
 
 MIT licence. Credits are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

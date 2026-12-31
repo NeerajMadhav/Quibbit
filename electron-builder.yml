@@ -28,6 +28,7 @@ extraResources:
     to: models
     filter:
       - silero_vad.onnx
+      - tinyasr/{en-ru-uk.tzf.gz,tinyasr-relaxed.wasm,silero_vad.onnx.gz}
       - whisper/sherpa-onnx-whisper-base.en/base.en-{encoder,decoder}.int8.onnx
       - whisper/sherpa-onnx-whisper-base.en/base.en-tokens.txt
       - kokoro/lexicon-us-en.txt

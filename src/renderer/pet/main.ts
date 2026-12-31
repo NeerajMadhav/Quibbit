@@ -1,6 +1,7 @@
 /** The character's window: animation, speech bubble, buttons, dragging and sound. It decides nothing by itself. */
 import { call, on } from '../shared/bridge.ts';
 import { dress } from '../shared/colors.ts';
+import { waves } from '../shared/waves.ts';
 import { blinking, paint } from '../shared/paint.ts';
 import { LASTS } from '../shared/effects.ts';
 import { besides, SNOW } from '../shared/otter.ts';
@@ -68,7 +69,9 @@ on('settings', dress); void call('settings.get').then(dress, () => {});
 let saving = false; on('pet.config', ({ scale: k, name, saving: less }) => { scale = k; saving = less; body.style.width = body.style.height = `${SIZE * k}px`; canvas.style.width = `${FRAME_W * k}px`; canvas.style.height = `${FRAME_H * k}px`; canvas.style.left = `${-SPARE * k}px`; canvas.style.top = `${-ABOVE_HEAD * k}px`; canvas.style.transformOrigin = `${(FRAME_W * k) / 2}px ${(ABOVE_HEAD + SIZE / 2) * k}px`; canvas.ariaLabel = `${name} the otter`; input.placeholder = `Type to ${name}`; void call('settings.get').then((s) => setVolume(s.volume)); });
 on('audio.chirp', chirp); on('pet.effect', ({ name, sound }) => { effect = { name, at: performance.now() / 1000 }; if (sound) tune(name); });
 on('voice.state', (v) => { voice = v.state; label(); });
-function label(): void { const live = voice !== 'off'; talk.textContent = live ? 'Stop' : 'Talk'; talk.className = live ? 'stop' : 'main'; }
+/** Bars under the words while it listens. */
+let endWaves: (() => void) | null = null;
+function label(): void { const live = voice !== 'off', hears = voice === 'listening', bars = get('waves'); if (hears && !endWaves) { bars.hidden = false; endWaves = waves(bars); } else if (!hears && endWaves) { endWaves(); endWaves = null; bars.hidden = true; } talk.textContent = live ? 'Stop' : 'Talk'; talk.className = live ? 'stop' : 'main'; }
 
 /** Says what went wrong for a while, then makes room again. */
 let gone: ReturnType<typeof setTimeout> | undefined;
@@ -85,7 +88,7 @@ function show(lines: [string, string, string?][], buttons: { label: string; main
 on('pet.bubble', (b) => {
   if (!b) { bubble.hidden = true; return; }
   if (b.type === 'reminder') { const id = b.id!; return show([['p', b.detail ?? '', 'time'], ['p', b.title, 'title']], ([['Done', 'done'], ['In 10 min', 'snooze'], ['In 2 hours', 'later'], ...(new Date().getHours() < 18 ? [['Tonight', 'tonight'] as const] : [])] as const).map(([name, action]) => ({ label: name, main: action === 'done', run: () => void call('reminders.act', { id, action }).catch((e: Error) => { const p = bubble.querySelector('p'); if (p) p.textContent = e.message; /* The reminder and its buttons stay, to try again. */ }) }))); }
-  show([['p', b.title]], (b.buttons ?? []).map((x, i) => ({ label: x.label, main: i === 0 && x.do !== 'undo', run: () => act(x) })));
+  show([['p', b.title], ...(b.type === 'fix' ? [['p', b.detail ?? '', 'why'] as [string, string, string]] : [])], (b.buttons ?? []).map((x, i) => ({ label: x.label, main: i === 0 && x.do !== 'undo', run: () => act(x) })));
 });
 
 on('pet.tools', (shown) => { tools.hidden = !shown; if (!shown) { form.hidden = true; plan(false); } });

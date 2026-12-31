@@ -12,7 +12,7 @@ export class ReportService {
   private db: Db; private archive: ArchiveService; constructor(db: Db) { this.db = db; this.archive = new ArchiveService(db); }
   private count(from: number, until: number) {
     const n = (sql: string, ...a: (string | number)[]) => ((this.db.prepare(sql).get(...a, from, until) as Row).n ?? 0) as number, act = (kind: string, title: string) => n('SELECT COUNT(*) AS n FROM activity WHERE kind=? AND title=? AND at>=? AND at<?', kind, title);
-    return { chats: n("SELECT COUNT(*) AS n FROM messages WHERE role='user' AND at>=? AND at<?") + this.archive.digests(from, until).filter((d) => d.start >= from && !this.db.prepare('SELECT 1 FROM messages WHERE at>=? AND at<? LIMIT 1').get(d.start, d.until)).reduce((s, d) => s + d.said, 0),
+    return { chats: n("SELECT COUNT(*) AS n FROM messages WHERE room<>'talk' AND role='user' AND at>=? AND at<?") + this.archive.digests(from, until).filter((d) => d.start >= from && !this.db.prepare('SELECT 1 FROM messages WHERE at>=? AND at<? LIMIT 1').get(d.start, d.until)).reduce((s, d) => s + d.said, 0),
       practice: n('SELECT COUNT(*) AS n FROM attempts WHERE at>=? AND at<?'), minutes: Math.round(n('SELECT SUM(seconds) AS n FROM attempts WHERE at>=? AND at<?') / 60), todos: act('todo', 'Finished a to-do'), reminders: act('reminder', 'Finished a reminder'), water: act('care', 'Drank water'), breaks: act('care', 'Took a break') + act('care', 'Moved around'), calm: act('care', 'Took a calm moment'), focus: n("SELECT SUM(CAST(detail AS INTEGER)) AS n FROM activity WHERE kind='focus' AND at>=? AND at<?"), lessons: act('lesson', 'Passed a lesson') };
   }
   build(period: ReportPeriod, now = Date.now()): Report {

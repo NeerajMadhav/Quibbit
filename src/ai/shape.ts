@@ -4,6 +4,14 @@
  */
 import { one } from '../shared/words.ts';
 
+/** How much answer a message needs. A greeting gets a line, a topic to explain gets room. The setting moves it one step. */
+export type Depth = 'short' | 'normal' | 'long' | 'deep';
+const DEEP = /\b(?:explain|describe|teach me|walk me through|in (?:more )?(?:detail|depth)|step by step|how (?:do|does|did|is|are|can|to)\b.{4,}|compare|difference between|differences?|pros and cons|advantages|everything about|all about|why (?:do|does|did|is|are|was|were|can't|don't)\b.{6,}|(?:write|tell) (?:me )?(?:a|an|the) (?:\w+ )?(?:story|essay|email|e-mail|letter|speech)|help me understand)\b/i, EXTRA = /\b(?:in (?:more |full )?(?:detail|depth)|step by step|everything about|all about|long answer|essay|teach me)\b/i, BRIEF = /\b(?:in short|briefly|in one (?:line|sentence|word)|short answer|quick(?:ly)?|just tell me)\b/i;
+export function depth(message: string, setting: 'short' | 'normal' | 'long'): Depth {
+  if (BRIEF.test(message)) return 'short'; if (EXTRA.test(message)) return 'deep'; const words = message.trim().split(/\s+/).length, i = DEEP.test(message) ? 2 : words <= 4 ? 0 : words > 45 ? 2 : 1;
+  return (['short', 'normal', 'long', 'deep'] as const)[Math.max(0, Math.min(3, i + (setting === 'short' ? -1 : setting === 'long' ? 1 : 0)))]!;
+}
+
 const wordsIn = (t: string) => t.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
 const ROLE = /^\s*(?:user|assistant|human|ai|otter|bot|quibbit|system)\s*:\s*/i;
 const BROKEN = /\bas an? (?:ai|artificial intelligence|language model)\b|\bi(?:'m| am) (?:just )?(?:an? )?(?:ai )?(?:language|computer|text)[- ](?:model|program|based)|\b(?:alibaba|qwen|openai|chatgpt|anthropic|google deepmind)\b.*\b(?:created|made|developed|trained)\b|\b(?:created|made|developed|trained) by (?:alibaba|openai|anthropic|google|qwen)\b|\bhow (?:can|may) i (?:assist|help) you(?: today)?\b|\bi(?:'m| am) here to (?:assist|help)\b|\bfeel free to (?:ask|reach|share)\b|\b(?:let me know|just ask|don't hesitate)\b.*\b(?:help|need|questions?|ask)\b|\bif you (?:need|have) (?:any )?(?:more |other |further )?(?:help|questions|assistance|advice)\b.*\b(?:let me know|ask)\b|\bneed (?:any )?assistance\b|\bthe user\b|\b(?:don't|do not|can't|cannot) (?:actually )?(?:have|feel|experience) (?:any |real |human )?(?:emotions?|feelings?)\b/i;

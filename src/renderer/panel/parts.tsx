@@ -4,6 +4,7 @@ import type { CallInput, CallName, CallResult, Events } from '../../shared/contr
 import type { PetMood, Settings, VoiceState, VoiceTarget } from '../../shared/types.ts';
 import { call, on } from '../shared/bridge.ts';
 import { calmly, wearing } from '../../shared/looks.ts';
+import { waves } from '../shared/waves.ts';
 import { blinking, paint } from '../shared/paint.ts';
 
 export type Page = Events['panel.page'];
@@ -25,6 +26,12 @@ export function Otter({ mood, size = 3, thing = null, turn = 0 }: { mood: PetMoo
   const ref = useRef<HTMLCanvasElement>(null), app = useContext(AppContext) as App | null, /* The screen for a stuck window has no settings. */ wear = app ? wearing(app.settings).join() : '';
   useEffect(() => { const still = matchMedia('(prefers-reduced-motion: reduce)').matches, on = wear ? wear.split(',') : [], from = performance.now(), story = mood === 'play' || mood === 'snow', draw = () => { const now = performance.now() / 1000; paint(ref.current!, mood, still ? { wear: calmly(on), thing, time: mood === 'snow' ? 15 : story ? 2.6 : 0.5, blink: false, mouth: 0.3 } : { wear: on, thing, time: story ? now - from / 1000 : now, blink: blinking(now), mouth: Math.abs(Math.sin(now * 9)) }, 'floor', null, story ? 'play' : 'otter'); }; draw(); if (still) return; const timer = setInterval(draw, 120); return () => clearInterval(timer); }, [mood, wear, thing, turn]);
   return <canvas ref={ref} className={mood === 'climb' ? 'otter climbs' : 'otter'} style={{ width: 44 * size, height: 44 * size }} aria-hidden="true" />;
+}
+
+/** Bars that move with the voice. When they stay flat, the microphone hears nothing. */
+export function Waves({ label }: { label: string }) {
+  const ref = useRef<HTMLSpanElement>(null), [voice, setVoice] = useState(false); useEffect(() => waves(ref.current!), []); useEffect(() => on('voice.speech', setVoice), []);
+  return <p className="hearing"><span ref={ref} aria-hidden="true" /><span role="status">{voice ? 'I hear you' : label}</span></p>;
 }
 
 export function Mic({ target, label }: { target: VoiceTarget; label: string }) {

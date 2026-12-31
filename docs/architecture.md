@@ -1,7 +1,7 @@
 # How Quibbit is organised
 
 ```
-otter window ─┐                       ┌─ listening process (voice detection, Whisper)
+otter window ─┐                       ┌─ listening process (voice detection, TinyASR, Whisper)
               ├─ checked calls ─ main ─┼─ speaking process (Kokoro)
 panel window ─┘                       ├─ AI process (llama.cpp), or Ollama, LM Studio and other model apps, or online
                                       └─ document process (one per file)
@@ -101,6 +101,7 @@ Helpers start when the person turns to the otter and stop after a rest: `REST_AF
 
 - **A practice topic or lesson:** one entry in `src/features/coach/library.ts`.
 - **A grammar rule:** one line in `src/features/coach/rules.ts`, plus one wrong and one correct sentence in `tests/unit/coach.test.ts`. It must be nearly always right.
+- **Two listeners:** `src/speech/listeners.ts` uses TinyASR (`tinyasr.ts`) for chat and listening along, and Whisper when TinyASR cannot start, breaks, or hears nothing in clear speech. In practice Whisper goes first, because TinyASR always leaves out "um" and "uh", which practice counts. A switch is written to the log as `listener-replaced`, without any words.
 - **Hearing:** `src/speech/level.ts` lifts soft voices for the speech detector only, and pauses while the otter speaks. `mended` in `src/speech/turns.ts` corrects common mishearings in spoken chat, never in practice.
 - **A keyboard shortcut:** `src/shared/keys.ts` says which keys are allowed, `src/main/keys.ts` registers them, and `src/renderer/panel/Keys.tsx` lets people choose. A new one needs a setting, a name in `KeyName` and its action in `src/main/index.ts`.
 - **A sound and effect:** one line in `src/shared/sounds.ts`. `renderer/pet/sounds.ts` plays it and `renderer/shared/effects.ts` draws it, in the thing's own colours. `tests/unit/organise.test.ts` fails when one is missing or used twice.

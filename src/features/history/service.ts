@@ -7,7 +7,7 @@ import type { HistoryItem, HistoryKind, Range } from '../../shared/types.ts';
 import { table } from '../../shared/files.ts';
 
 export const PAGE = 25;
-const ALL = `(SELECT 'a' || id AS key, at, kind, title, detail, id FROM activity UNION ALL SELECT 'm' || id, at, 'chat', CASE role WHEN 'user' THEN 'You' ELSE 'Otter' END, text, id FROM messages) WHERE (?1 = 'all' OR kind = ?1) AND (title LIKE ?2 ESCAPE '\\' OR detail LIKE ?2 ESCAPE '\\') AND at >= ?3 AND at < ?4`;
+const ALL = `(SELECT 'a' || id AS key, at, kind, title, detail, id FROM activity UNION ALL SELECT 'm' || id, at, 'chat', CASE role WHEN 'user' THEN 'You' ELSE 'Otter' END, text, id FROM messages WHERE room<>'talk') WHERE (?1 = 'all' OR kind = ?1) AND (title LIKE ?2 ESCAPE '\\' OR detail LIKE ?2 ESCAPE '\\') AND at >= ?3 AND at < ?4`;
 const like = (search: string) => `%${search.trim().replace(/[\\%_]/g, '\\$&')}%`, item = (r: Row): HistoryItem => ({ key: r.key, at: r.at, kind: r.kind, title: r.title, detail: r.detail });
 
 export class HistoryService {

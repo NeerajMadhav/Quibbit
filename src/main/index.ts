@@ -3,13 +3,17 @@ import { palette } from '../shared/colors.ts';
 import { app, BrowserWindow, dialog, globalShortcut, Menu, nativeImage, nativeTheme, powerMonitor, screen, Tray } from 'electron';
 import { join } from 'node:path';
 import { Core } from './core.ts';
-import { outdated, refresh } from './fresh.ts';
+import { builtAt, outdated, refresh } from './fresh.ts';
 import { handlers, listen, type Shell } from './handlers.ts';
 import { Keys } from './keys.ts';
 import { log, openLog } from './log.ts';
 import { OPEN, prepare } from './platform.ts';
 import { registerScheme, serveFiles, Windows } from './windows.ts';
 
+import { AWAKE, clock } from '../shared/awake.ts';
+import { readable } from '../shared/errors.ts';
+import { jobTitle, ran } from '../features/jobs/programs.ts';
+import type { Job } from '../shared/types.ts';
 import { one } from '../shared/words.ts';
 
 type Page = Parameters<Shell['openPanel']>[0];
@@ -22,7 +26,9 @@ if (!app.requestSingleInstanceLock()) app.quit(); else start().catch((error: Err
 
 const FRESH = '--fresh', CHECK = '--check-code';
 /** Only from the project folder, not in development mode, and not in tests, which build by themselves. `FRESH` means it was just built, so a wrong clock can never make it start again and again. */
-const changedCode = () => !app.isPackaged && !process.env.ELECTRON_RENDERER_URL && (!app.commandLine.hasSwitch('user-data-dir') || process.argv.includes(CHECK)) && outdated(app.getAppPath());
+const fromFolder = () => !app.isPackaged && !process.env.ELECTRON_RENDERER_URL && (!app.commandLine.hasSwitch('user-data-dir') || process.argv.includes(CHECK)), changedCode = () => fromFolder() && outdated(app.getAppPath());
+/** The build this copy runs. Something else, such as `npm run build`, may make a newer one meanwhile. */
+const mine = builtAt(app.getAppPath()), newerBuild = () => fromFolder() && builtAt(app.getAppPath()) > mine;
 const again = () => app.relaunch({ args: [...process.argv.slice(1).filter((a) => a !== FRESH), FRESH] });
 /** Builds changed code, with a small note on the screen, because this takes some seconds. Returns true when the new version takes over. */
 async function renew(): Promise<{ over: boolean; failed: boolean }> {
@@ -62,10 +68,18 @@ async function start(): Promise<void> {
   const greet = () => { if (!core.settings.onboarded) return openPanel('chat'); core.pet.show(); core.pet.react('wave', 2.5); core.pet.attend(); core.getReady(); core.pet.say(one(['I’m right here!', 'Reporting for duty!', 'You rang?', 'Here I am! What’s up?', 'Splash! Hello.', 'Ready when you are.']), [], 4); };
   /** Brings the window up on the page it was left on. Pressed again while it is in front, it goes out of the way. */
   const summon = () => { const p = windows.panel; if (!p) return openPanel('chat'); if (p.isFocused()) { p.minimize(); return; } if (p.isMinimized()) p.restore(); p.show(); p.focus(); core.getReady(); };
-  const keys = new Keys(globalShortcut, { openKeys: summon, talkKeys: talk }), hint = (k: string) => (k ? { accelerator: k, registerAccelerator: false } : {});
+  const fixIt = () => void core.fixCopied().catch((e: unknown) => { log('warn', 'fix-copied', { message: (e as Error).message }); core.pet.say(readable(e)); });
+  const keys = new Keys(globalShortcut, { openKeys: summon, talkKeys: talk, fixKeys: fixIt }), hint = (k: string) => (k ? { accelerator: k, registerAccelerator: false } : {});
+  /** The programs that run now, the likeliest first. Looking takes a second or two. */
+  const programs = async () => {
+    core.pet.say('Let me see what is running…', [], 6); let list: Job[]; try { list = await core.programs(); } catch (error) { core.pet.say(readable(error)); return; }
+    const on = core.jobs.watched, all = [...on, ...list.filter((j) => !on.some((w) => w.pid === j.pid))], line = (j: Job) => ({ label: `${jobTitle(j)}  (${ran(Date.now() - j.started)})`.replace(/&/g, '&&'), type: 'checkbox' as const, checked: on.includes(j), click: () => core.watch(j) });
+    Menu.buildFromTemplate([{ label: 'Tell me when this ends:', enabled: false }, ...all.slice(0, 14).map(line), ...(all.length > 14 ? [{ label: 'More programs', submenu: all.slice(14).map(line) }] : [])]).popup();
+  };
+  const awake = () => { const { keepAwake: on, awakeUntil: until } = core.settings; return { label: on && until ? `No sleep (until ${clock(until)})` : on ? 'No sleep (on)' : 'No sleep', submenu: AWAKE.map(([id, label]) => ({ label, type: 'checkbox' as const, checked: id === 'off' ? !on : id === 'on' && on && !until, click: () => core.keepAwake(id) })) }; };
   const menu = () => Menu.buildFromTemplate([
     { label: core.voice.state === 'off' ? `Talk to ${core.settings.petName}` : 'Stop talking', ...hint(core.settings.talkKeys), click: talk }, { label: core.voice.state !== 'off' && core.voice.target === 'along' ? 'Stop listening along' : 'Listen along (computer and room)', click: () => { if (core.voice.state !== 'off' && core.voice.target === 'along') core.voice.stop(); else void core.voice.start('along'); } }, { label: 'Things I can do', click: () => { openPanel('chat'); if (core.settings.onboarded) void core.send('What tricks can you do?'); } }, { label: 'Breathe with me', click: () => core.careDone('calm') }, { label: core.focus.session ? 'End focus or quiet time' : `Focus for ${core.settings.focusMinutes} minutes`, click: () => void core.send(core.focus.session ? 'stop the timer' : `focus for ${core.settings.focusMinutes} minutes`) }, { label: 'I drank water', click: () => core.careDone('water') }, { type: 'separator' }, { label: 'Open chat', ...hint(core.settings.openKeys), click: () => openPanel('chat') }, { label: 'Practise English', click: () => openPanel('practice') }, { label: 'Notes and reminders', click: () => openPanel('notes') }, { label: 'My reports', click: () => openPanel('progress') }, { label: 'History', click: () => openPanel('history') }, { type: 'separator' },
-    { label: 'Quiet mode', type: 'checkbox', checked: core.settings.quiet, click: () => core.update({ quiet: !core.settings.quiet }) }, { label: core.pet.visible ? 'Hide the otter' : 'Show the otter', click: () => core.pet.toggle() }, { label: 'Settings', click: () => openPanel('settings') }, { type: 'separator' }, { label: `Quit ${core.settings.petName}`, click: () => app.quit() },
+    { label: 'Fix the English I copied', ...hint(core.settings.fixKeys), click: fixIt }, { label: 'Tell me when it’s done…', click: () => void programs() }, awake(), { label: 'Quiet mode', type: 'checkbox', checked: core.settings.quiet, click: () => core.update({ quiet: !core.settings.quiet }) }, { label: core.pet.visible ? 'Hide the otter' : 'Show the otter', click: () => core.pet.toggle() }, { label: 'Settings', click: () => openPanel('settings') }, { type: 'separator' }, { label: `Quit ${core.settings.petName}`, click: () => app.quit() },
   ]);
   const close = () => { if (!quitting) { quitting = true; core.close(); } };
   listen(windows, handlers(core, windows, { openPanel, /* Electron gives back a window here, which cannot be sent to a page. */ menu: () => void menu().popup(), talk, keys, restart: () => { quitting = true; app.relaunch(); app.exit(0); } }));
@@ -87,7 +101,7 @@ async function start(): Promise<void> {
   const fromShortcut = (args: string[]) => args.includes(OPEN); if (fromShortcut(process.argv)) { fromDesktop = true; openPanel('chat'); }
   let renewing = false;
   /** The shortcut was tapped while an older version is running: it makes way for the new one, but never in the middle of a talk. */
-  const makeWay = async () => { if (renewing || core.voice.state !== 'off' || !changedCode()) return; renewing = true; core.pet.say('I have an update! Back in a few seconds.', [], 8); const problem = await refresh(app.getAppPath()); log(problem ? 'error' : 'info', problem ? 'build-failed' : 'built', problem ? { message: problem } : {}); renewing = false; if (problem) return stale(); quitting = true; core.close(); again(); app.exit(0); };
+  const makeWay = async () => { if (renewing || core.voice.state !== 'off') return; const changed = changedCode(); if (!changed && !newerBuild()) return; renewing = true; core.pet.say('I have an update! Back in a few seconds.', [], 8); const problem = changed ? await refresh(app.getAppPath()) : null; log(problem ? 'error' : 'info', problem ? 'build-failed' : changed ? 'built' : 'newer-build', problem ? { message: problem } : {}); renewing = false; if (problem) return stale(); quitting = true; core.close(); again(); app.exit(0); };
   app.on('second-instance', (_e, args) => { greet(); if (fromShortcut(args)) void makeWay(); if (fromShortcut(args)) { fromDesktop = true; openPanel('chat'); } }); app.on('before-quit', () => { leaving = true; }); app.on('activate', greet);
   app.on('will-quit', () => { globalShortcut.unregisterAll(); close(); });
 }

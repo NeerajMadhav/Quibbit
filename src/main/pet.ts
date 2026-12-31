@@ -48,6 +48,10 @@ export class Pet {
   private attendUntil = 0; private tools = false; private composing = false; private over = false; private windows: Windows; private settings: () => Settings; private voice: () => VoiceState;
   constructor(windows: Windows, settings: () => Settings, voice: () => VoiceState) { this.windows = windows; this.settings = settings; this.voice = voice; }
 
+  /** A film, a game or a presentation fills a screen, so other people may be looking. */ get shown(): boolean { return this.panes.shown; }
+  /** Another program uses the microphone. */ get inCall(): boolean { return this.panes.call; } set onCall(tell: () => void) { this.panes.onCall = tell; }
+  /** Others do not see it in the picture of a shared screen, on systems that can do that. */
+  private protect(): void { const on = this.settings().hideShared; if (process.platform !== 'linux') for (const w of [this.win, this.toy]) if (w && !w.isDestroyed() && w.isContentProtected() !== on) w.setContentProtection(on); }
   private get sprite(): number { return SIZE * SCALE[this.settings().size]; }
   open(): void {
     if (!this.opened) { const area = screen.getPrimaryDisplay().workArea; this.behaviour.x = area.x + area.width * 0.78; this.behaviour.y = area.y + area.height; }
@@ -56,7 +60,7 @@ export class Pet {
     this.ball.scale = SCALE[this.settings().size]; if (!this.opened) { this.ball.x = this.behaviour.x + this.reach; this.ball.y = this.behaviour.y; }
     const toy = (this.toy = this.windows.create('ball', { width: this.grip, height: this.grip, transparent: true, frame: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, focusable: false, hasShadow: false, title: 'Microphone', backgroundColor: '#00000000' })); float(toy);
     toy.once('ready-to-show', () => { if (!this.hiddenByUser) { toy.showInactive(); this.order(); } });
-    float(win); clickThrough(win, true); this.place(); win.once('ready-to-show', () => { if (!this.hiddenByUser) { win.showInactive(); this.order(); } });
+    this.protect(); float(win); clickThrough(win, true); this.place(); win.once('ready-to-show', () => { if (!this.hiddenByUser) { win.showInactive(); this.order(); } });
     win.on('blur', () => { if (this.composing) this.compose(false); });
     if (!this.opened) { screen.on('display-removed', () => this.wake()); screen.on('display-metrics-changed', () => this.wake()); } this.opened = true; this.made = Date.now(); this.sent = ''; this.look = ''; this.wake();
   }
@@ -94,17 +98,17 @@ export class Pet {
   }
   /** The window finished loading and needs the current state. */
   ready(): void { this.sent = ''; this.windows.emit('pet.rest', this.resting); this.offset = ''; this.config(); this.windows.emit('pet.bubble', this.bubble); this.windows.emit('pet.tools', this.tools); this.wake(); }
-  config(): void { const s = this.settings(); this.windows.emit('pet.config', { scale: SCALE[s.size], name: s.petName, saving: this.saving }); this.place(); this.wake(); }
+  config(): void { const s = this.settings(); this.windows.emit('pet.config', { scale: SCALE[s.size], name: s.petName, saving: this.saving }); this.protect(); this.place(); this.wake(); }
   private saving = false;
   /** Saves battery: fewer pictures and slower checks. What it does in your hand stays smooth. */
   save(on: boolean): void { if (on === this.saving) return; this.saving = on; this.mind = { ...this.mind, battery: on }; this.config(); }
   get visible(): boolean { return Boolean(this.win?.isVisible()); }
-  get quietNow(): boolean { return !this.typing && !this.bubble && !this.tools && !this.alerts.length && !this.held && this.behaviour.mood !== 'sleep'; }
+  get quietNow(): boolean { return !this.typing && !this.bubble && !this.tools && !this.ringing && !this.held && this.behaviour.mood !== 'sleep'; }
   /** Nothing is being shown or answered, so a small bubble would not interrupt anything here. */
-  get free(): boolean { return this.visible && !this.locked && !this.bubble && !this.tools && !this.alerts.length && !this.held && !this.busy; }
+  get free(): boolean { return this.visible && !this.locked && !this.bubble && !this.tools && !this.ringing && !this.held && !this.busy; }
   /** Behind the lock screen nobody can see it, so it stops moving and drawing. */
   lock(on: boolean): void { this.locked = on; this.wake(); }
-  toggle(): void { if (!this.win) return; if (this.film === 'away') this.film = 'called'; this.hiddenByUser = this.win.isVisible(); for (const w of [this.win, this.toy]) if (w && !w.isDestroyed()) { if (this.hiddenByUser) w.hide(); else { w.showInactive(); float(w); } } this.order(); this.wake(); }
+  toggle(): void { if (!this.win) return; this.visit = null; if (this.film === 'away') this.film = 'called'; this.hiddenByUser = this.win.isVisible(); for (const w of [this.win, this.toy]) if (w && !w.isDestroyed()) { if (this.hiddenByUser) w.hide(); else { w.showInactive(); float(w); } } this.order(); this.wake(); }
   show(): void { if (this.film === 'away') this.film = 'called'; this.back(true); if (!this.visible && this.hiddenByUser) this.toggle(); }
 
   hover(over: boolean): void { this.over = over; if (this.win && !this.held) clickThrough(this.win, !over); if (over) this.wake(); if (over && this.tools) this.attend(); }
@@ -138,16 +142,31 @@ export class Pet {
   get telling(): boolean { return this.answer && this.bubble !== null; }
   private answer = false;
   say(text: string, buttons: BubbleButton[] = [], seconds?: number): void {
-    if (this.alerts.length) return; this.answer = seconds === undefined && text.length > 40; this.display(text ? { type: 'say', title: text, ...(buttons.length ? { buttons } : {}) } : null); if (this.bubbleTimer) clearTimeout(this.bubbleTimer);
+    if (this.ringing) return; this.answer = seconds === undefined && text.length > 40; this.display(text ? { type: 'say', title: text, ...(buttons.length ? { buttons } : {}) } : null); if (this.bubbleTimer) clearTimeout(this.bubbleTimer);
     // It never goes away under the eyes: not while the pointer rests on it, while someone types an answer to it, or while it is still being said.
-    const end = () => { if (this.alerts.length) return; if (this.over || this.composing || this.busy || (this.answer && this.voice() === 'speaking')) { this.bubbleTimer = setTimeout(end, 2500); return; } this.display(null); };
+    const end = () => { if (this.ringing) return; if (this.over || this.composing || this.busy || (this.answer && this.voice() === 'speaking')) { this.bubbleTimer = setTimeout(end, 2500); return; } this.display(null); };
     this.bubbleTimer = text ? setTimeout(end, Math.max(seconds ?? readingTime(text), buttons.length ? 14 : 0) * 1000) : null;
   }
+  /** It was hidden, or away during a film, and goes back there after this one bubble. */ private visit: 'hidden' | 'film' | null = null;
+  /** Something they just asked for with the keyboard, so it also comes before a waiting reminder, and while the otter is hidden. */
+  present(bubble: Bubble, seconds: number): void {
+    const from = this.visit ?? (this.film === 'away' ? 'film' : this.hiddenByUser ? 'hidden' : null); this.show(); this.visit = from; this.answer = false; this.display(bubble); if (this.bubbleTimer) clearTimeout(this.bubbleTimer);
+    const end = () => { if (this.over || this.composing) { this.bubbleTimer = setTimeout(end, 2500); return; } if (this.secret === 'told') this.conceal(); else if (this.ringing) this.nextAlert(); else this.display(null); }; this.bubbleTimer = setTimeout(end, seconds * 1000);
+  }
+  /** Reminders that came while a screen was filled. What they say waits until that is over, or until someone asks for it. */ private secret: 'off' | 'told' | 'waiting' = 'off'; private wasShown = false;
+  private get ringing(): boolean { return this.alerts.length > 0 && this.secret !== 'waiting'; }
+  private conceal(): void { this.secret = 'waiting'; if (this.film === 'called') this.film = 'off'; this.display(null); this.wake(); }
+  /** Shows what the waiting reminders say. */
+  reveal(): void { this.secret = 'off'; if (!this.alerts.length) return; this.show(); this.nextAlert(); }
+  private watchScreen(): void { const now = this.panes.shown; if (now === this.wasShown) return; this.wasShown = now; if (!now) { if (this.secret !== 'off') this.reveal(); } else if (this.ringing) this.conceal(); }
   /** Reminders stay until answered, one at a time. */
-  alert(due: Reminder[]): void { for (const r of due) if (!this.alerts.some((a) => a.id === r.id)) this.alerts.push(r); this.show(); this.nextAlert(); }
-  answered(id: number): void { if (!this.alerts.some((a) => a.id === id)) return; this.alerts = this.alerts.filter((a) => a.id !== id); this.nextAlert(); }
+  alert(due: Reminder[]): void { for (const r of due) if (!this.alerts.some((a) => a.id === r.id)) this.alerts.push(r);
+    if (!this.panes.shown) { this.secret = 'off'; this.show(); this.nextAlert(); return; }
+    this.secret = 'told'; this.wasShown = true; this.show(); this.display({ type: 'say', title: 'You have a reminder', buttons: [{ label: 'Show it', do: 'care', value: 'show' }] }); if (this.bubbleTimer) clearTimeout(this.bubbleTimer); this.bubbleTimer = setTimeout(() => { if (this.secret === 'told') this.conceal(); }, 10_000); this.wake();
+  }
+  answered(id: number): void { if (!this.alerts.some((a) => a.id === id)) return; this.alerts = this.alerts.filter((a) => a.id !== id); if (this.secret === 'off') this.nextAlert(); else if (!this.alerts.length) { const told = this.secret === 'told'; this.secret = 'off'; if (told) this.display(null); } }
   private nextAlert(): void { const r = this.alerts[0]; this.display(r ? { type: 'reminder', id: r.id, title: r.message, detail: this.alerts.length > 1 ? `and ${this.alerts.length - 1} more` : new Date(r.dueAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) } : null); this.wake(); }
-  private display(bubble: Bubble | null): void { const same = !bubble === !this.bubble; this.bubble = bubble; this.windows.emit('pet.bubble', bubble); if (!same) this.place(); }
+  private display(bubble: Bubble | null): void { const same = !bubble === !this.bubble; this.bubble = bubble; this.windows.emit('pet.bubble', bubble); if (!same) this.place(); if (!bubble && this.visit) { const to = this.visit; this.visit = null; if (to === 'hidden') { if (!this.hiddenByUser) this.toggle(); } else if (this.film === 'called') this.film = 'off'; } }
 
   private wake(): void { if (this.timer) clearTimeout(this.timer); this.loop(); }
   stop(): void { this.panes.stop(); if (this.timer) clearTimeout(this.timer); if (this.bubbleTimer) clearTimeout(this.bubbleTimer); this.timer = null; this.win = this.toy = null; }
@@ -169,7 +188,7 @@ export class Pet {
   /** Out of sight during a film, a game or a presentation. A reminder, a call or a talk brings them back at once. */
   private cinema(): boolean {
     const p = this.panes.front, full = this.panes.full && p !== null && screen.getDisplayNearestPoint({ x: Math.round((p.left + p.right) / 2), y: Math.round((p.top + p.bottom) / 2) }).id === screen.getDisplayNearestPoint({ x: Math.round(this.behaviour.x), y: Math.round(this.behaviour.y - 20) }).id, both = [this.win, this.toy].filter((w): w is BrowserWindow => w !== null && !w.isDestroyed());
-    if (full && this.film === 'off' && !this.hiddenByUser && !this.alerts.length && !this.held && !this.inHand && !this.composing && this.voice() === 'off') { this.film = 'away'; for (const w of both) w.hide(); }
+    if (full && this.film === 'off' && !this.hiddenByUser && !this.ringing && !this.held && !this.inHand && !this.composing && this.voice() === 'off') { this.film = 'away'; for (const w of both) w.hide(); }
     else if (!full && this.film !== 'off') { const was = this.film; this.film = 'off'; if (was === 'away') this.back(true); } return this.film === 'away';
   }
   /** One bad step, such as a screen that was just unplugged, must not freeze the otter for good. */
@@ -181,8 +200,8 @@ export class Pet {
   }
   private step(): void {
     const win = this.win; if (!win || win.isDestroyed()) return;
-    // Often enough to feel real while it is on another window, seldom otherwise. Nothing is asked while nobody can see it.
-    if (!this.locked && !this.hiddenByUser) { this.panes.look(this.behaviour.onWindow ? 500 : this.saving ? 4000 : 1200); if (this.cinema()) { this.last = Date.now(); this.timer = setTimeout(this.loop, 1200); return; } }
+    // Often enough to feel real while it is on another window, seldom otherwise. Hidden, it still has to know whether a reminder may be read out.
+    if (!this.locked) { this.panes.look(this.hiddenByUser ? 4000 : this.behaviour.onWindow ? 500 : this.saving ? 4000 : 1200); this.watchScreen(); if (this.cinema()) { this.last = Date.now(); this.timer = setTimeout(this.loop, 1200); return; } }
     const rest = this.locked || (!win.isVisible() && this.sent !== ''); if (rest !== this.resting) { this.resting = rest; this.windows.emit('pet.rest', rest); } if (rest) {
       // The system can forget to say that the screen was unlocked, mostly after sleep. Asked twice, because right after locking it may still say "active".
       if (this.locked) { this.unlocked = ['active', 'idle'].includes(powerMonitor.getSystemIdleState(60)) ? this.unlocked + 1 : 0; if (this.unlocked >= 2) { log('info', 'unlock-missed'); this.back(); return; } }
@@ -196,7 +215,7 @@ export class Pet {
     const hour = new Date(now).getHours(), near = Math.abs(c.x - b.x) < 280 && Math.abs(c.y - (b.y - this.sprite / 2)) < 240 ? c.x : null;
     const idle = powerMonitor.getSystemIdleTime(), mine = screen.getDisplayNearestPoint({ x: Math.round(b.x), y: Math.round(b.y - 20) }).id, /** On another screen it is in nobody's way. */ here = screen.getDisplayNearestPoint(c).id === mine; this.typing = this.hands.feel(now, c, idle) && !this.composing;
     if (this.put !== null && Math.abs(b.x - this.put) > this.sprite) this.put = null; if (this.putBall !== null && Math.abs(this.ball.x - this.putBall) > this.grip * 2) this.putBall = null;
-    const work = this.typing && !this.tools && !over && here ? this.work(c) : null; const { wear, toys } = this.dress(s, now), area = this.area(), /** Pressed but not carried yet: it holds still, so it cannot run out of the hand. */ pressed = h !== null && !held, moving = !pressed && b.tick(Math.min(this.moving || held ? 0.1 : 1, gap) || 0.016, area, { held, alert: this.alerts.length > 0, voice: this.voice(), busy: this.busy, quiet: s.quiet || this.hushed, roam: s.roam, toys, look: lookNow(s.look, new Date(now)), still: this.bubble !== null || h !== null || this.tools, away: idle > 300, typing: work ? { box: work, placed: this.put !== null } : null, night: hour >= 23 || hour < 6, ...this.mind, ball: this.seen(area, c), pointer: this.behaviour.game.holding ? c.x : near, activity: reducedMotion() ? 'calm' : levelNow(s.activity, new Date(now), this.mind.focused) }); this.onDeed?.(b.mood, b.side, b.thing);
+    const work = this.typing && !this.tools && !over && here ? this.work(c) : null; const { wear, toys } = this.dress(s, now), area = this.area(), /** Pressed but not carried yet: it holds still, so it cannot run out of the hand. */ pressed = h !== null && !held, moving = !pressed && b.tick(Math.min(this.moving || held ? 0.1 : 1, gap) || 0.016, area, { held, alert: this.ringing, voice: this.voice(), busy: this.busy, quiet: s.quiet || this.hushed, roam: s.roam, toys, look: lookNow(s.look, new Date(now)), still: this.bubble !== null || h !== null || this.tools, away: idle > 300, typing: work ? { box: work, placed: this.put !== null } : null, night: hour >= 23 || hour < 6, ...this.mind, ball: this.seen(area, c), pointer: this.behaviour.game.holding ? c.x : near, activity: reducedMotion() ? 'calm' : levelNow(s.activity, new Date(now), this.mind.focused) }); this.onDeed?.(b.mood, b.side, b.thing);
     this.moving = moving; if (moving) this.place(false);
     // The system does not always tell a window that lets clicks through where the pointer is, not even when nothing moves. So it is told here, whenever the pointer is close.
     const inside = c.x >= f.x && c.x < f.x + f.width && c.y >= f.y && c.y < f.y + f.height; if (!h && (inside || this.over)) { const w = win.getBounds(); this.windows.emit('pet.pointer', { x: c.x - w.x, y: c.y - w.y }); }

@@ -46,6 +46,9 @@ export class Windows {
     return win;
   }
 
+  /** How full the battery is, in percent. Only pages can ask that on every system. */
+  async battery(): Promise<number | null> { const w = this.pet; if (!w || w.isDestroyed() || w.webContents.isLoading()) return null; const n: unknown = await w.webContents.executeJavaScript('navigator.getBattery().then((b) => Math.round(b.level * 100))'); return typeof n === 'number' && n >= 0 && n <= 100 ? n : null; }
+
   /** Which of our own windows sent a message; null for anything else. */
   sender(event: Electron.IpcMainInvokeEvent): 'pet' | 'panel' | 'ball' | null {
     const url = event.senderFrame?.url ?? '';

@@ -1,5 +1,5 @@
 /**
- * Gets the speech files a developer needs after cloning (about 320 MB of downloads). Installed copies already include them.
+ * Gets the speech files a developer needs after cloning (about 355 MB of downloads). Installed copies already include them.
  * Every file the app loads is checked against a known checksum. Usage: npm run models [folder]
  */
 import { createHash } from 'node:crypto';
@@ -10,7 +10,12 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
 const root = process.argv[2] ?? 'models', release = 'https://github.com/k2-fsa/sherpa-onnx/releases/download', w = 'whisper/sherpa-onnx-whisper-base.en', k = 'kokoro/kokoro-int8-en-v0_19';
+/** TinyASR is young and changes often, so one exact version is used. A newer one needs new checksums and the tests in tests/app/voice.spec.ts. */
+const tiny = 'https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84';
 const sources: { url: string; unpack?: string; file?: string; sums: Record<string, string> }[] = [
+  { url: `${tiny}/models/en-ru-uk.tzf.gz`, file: 'tinyasr/en-ru-uk.tzf.gz', sums: { 'tinyasr/en-ru-uk.tzf.gz': '5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53' } },
+  { url: `${tiny}/web/tinyasr-relaxed.wasm`, file: 'tinyasr/tinyasr-relaxed.wasm', sums: { 'tinyasr/tinyasr-relaxed.wasm': '02f5b68c069a71596817992adfdfeb1657e979b39fdb9463c48ecbef7acf1e1d' } },
+  { url: `${tiny}/models/silero_vad.onnx.gz`, file: 'tinyasr/silero_vad.onnx.gz', sums: { 'tinyasr/silero_vad.onnx.gz': '4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13' } },
   { url: `${release}/asr-models/silero_vad.onnx`, file: 'silero_vad.onnx', sums: { 'silero_vad.onnx': '9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6' } },
   { url: 'https://huggingface.co/csukuangfj/kokoro-multi-lang-v1_0/resolve/main/lexicon-us-en.txt', file: 'kokoro/lexicon-us-en.txt', sums: { 'kokoro/lexicon-us-en.txt': '7daaab53a181be9885b853a8582bf1838186317e5dadacbcef9c426d6fa0da14' } },
   { url: `${release}/asr-models/sherpa-onnx-whisper-base.en.tar.bz2`, unpack: 'whisper', sums: { [`${w}/base.en-encoder.int8.onnx`]: 'ef6b936f4c9b1d90a3b68634b60c4ed8576b26172b33c2535ec0e933c9edb823', [`${w}/base.en-decoder.int8.onnx`]: 'f7162ad6db2dbef16cfaeaa7f945b9d7dd9c1b8d472f6aca82f2273d185e4d41', [`${w}/base.en-tokens.txt`]: '306cd27f03c1a714eca7108e03d66b7dc042abe8c258b44c199a7ed9838dd930' } },

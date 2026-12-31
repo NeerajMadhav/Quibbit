@@ -12,7 +12,7 @@ type Group = keyof typeof PER_MINUTE;
 const group: Record<CallName, Group> = {
   'chat.send': 'ask', 'practice.start': 'ask', 'practice.submit': 'ask', 'lesson.submit': 'ask', 'practice.hear': 'ask', 'voice.sample': 'ask', 'voice.start': 'ask',
   'engine.connect': 'connect', 'engine.setKey': 'connect', 'engine.download': 'connect', 'engine.findModels': 'connect', 'engine.addFile': 'connect', 'engine.forgetFile': 'write', 'engine.onlineModels': 'write', 'app.checkUpdate': 'connect',
-  'practice.fresh': 'ask', 'practice.add': 'write', 'practice.remove': 'write', 'documents.add': 'write', 'insights.get': 'read', 'diary.list': 'read', 'diary.download': 'file', 'diary.clear': 'file',
+  'practice.fresh': 'ask', 'paths.make': 'ask', 'paths.tick': 'write', 'paths.remove': 'write', 'paths.list': 'read', 'practice.add': 'write', 'practice.remove': 'write', 'documents.add': 'write', 'insights.get': 'read', 'diary.list': 'read', 'diary.download': 'file', 'diary.clear': 'file',
   'documents.import': 'file', 'data.export': 'file', 'data.import': 'file', 'data.restore': 'file', 'data.deleteAll': 'file', 'history.download': 'file', 'report.download': 'file', 'diagnostics.openLogs': 'file', 'diagnostics.get': 'file', 'storage.shorten': 'file', 'history.clear': 'file', 'memory.clear': 'file',
   'settings.update': 'write', 'notes.save': 'write', 'notes.delete': 'write', 'todos.add': 'write', 'todos.toggle': 'write', 'todos.edit': 'write', 'todos.move': 'write', 'todos.delete': 'write', 'reminders.save': 'write', 'reminders.act': 'write', 'undo': 'write', 'chat.clear': 'write', 'chat.shown': 'write', 'practice.finish': 'write', 'practice.dismiss': 'write',
   'progress.setLevel': 'write', 'progress.dismiss': 'write', 'memory.save': 'write', 'memory.delete': 'write', 'memory.dismiss': 'write', 'reviews.save': 'write', 'reviews.delete': 'write', 'history.delete': 'write', 'documents.update': 'write', 'documents.delete': 'write', 'about.save': 'write', 'about.copyPrompt': 'write', 'care.act': 'write', 'focus.start': 'write', 'focus.stop': 'stop', 'panel.open': 'write', 'pet.menu': 'write', 'pet.show': 'write', 'pet.act': 'write',
@@ -22,7 +22,7 @@ const group: Record<CallName, Group> = {
   'chat.stop': 'stop', 'voice.stop': 'stop', 'voice.finishTurn': 'stop', 'audio.played': 'stop', 'audio.failed': 'stop', 'engine.pauseDownload': 'stop', 'engine.disconnect': 'stop', 'pet.drag': 'stop', 'ball.drag': 'stop', 'pet.hover': 'stop', 'keys.pause': 'stop',
 };
 /** A second click must not open a second dialog, or score the same answer twice. */
-const ONCE = new Set<CallName>(['documents.import', 'data.export', 'data.import', 'data.restore', 'data.deleteAll', 'history.download', 'diary.download', 'diary.clear', 'practice.fresh', 'report.download', 'storage.shorten', 'system.clean', 'history.clear', 'memory.clear', 'practice.submit']);
+const ONCE = new Set<CallName>(['documents.import', 'data.export', 'data.import', 'data.restore', 'data.deleteAll', 'history.download', 'diary.download', 'diary.clear', 'practice.fresh', 'paths.make', 'report.download', 'storage.shorten', 'system.clean', 'history.clear', 'memory.clear', 'practice.submit']);
 
 export class Limits {
   private recent = new Map<string, number[]>(); private running = new Set<CallName>(); private now: () => number;

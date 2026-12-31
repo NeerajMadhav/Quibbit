@@ -3,6 +3,9 @@
  * The model can only produce words. Creating or changing anything is always done by the code here.
  */
 import { aboutMe } from './self.ts';
+import { commandsIn, plainly, type Command } from './commands.ts';
+import { attend, feeling, mirror, wantsOut, wantsTalk } from './friend.ts';
+import { nextQuestion, remarks } from './mentor.ts';
 import { backRequest, lookBack } from './back.ts';
 import { find, findRequest, nothing, related, tell, tidy, usualTime } from './find.ts';
 import { practiceAnswer, practiceAsk } from '../coach/answers.ts';
@@ -15,21 +18,21 @@ import { one } from '../../shared/words.ts';
 import { isWrong, small, spelled } from './small.ts';
 import { parsed, transaction, type Db, type Row } from '../../storage/database.ts';
 import { readable } from '../../shared/errors.ts';
-import type { ChatCard, ChatMessage, Correction, Feeling, PetMood, Reminder, Settings } from '../../shared/types.ts';
+import type { ChatCard, ChatMessage, Correction, Feeling, LearningPath, PetMood, PracticeSession, Reminder, Room, Settings } from '../../shared/types.ts';
 import type { ReminderService } from '../reminders/service.ts';
 import type { NoteService } from '../notes/service.ts';
 import type { MemoryService } from '../memory/service.ts';
 import type { ModelRouter } from '../../ai/router.ts';
 import { AnswerCache, steady } from '../../ai/cache.ts';
 import { ModelError, type ChatTurn } from '../../ai/provider.ts';
-import { answerPersona, checked, earlier, facts, persona, pointPrompt, quoted, rethink, smallPersona } from '../../ai/prompts/index.ts';
+import { answerPersona, checked, earlier, facts, friendPersona, mentorPersona, persona, pointPrompt, quoted, rethink, smallFriend, smallPersona } from '../../ai/prompts/index.ts';
 import { describeTime, noteText, parseRequest, type ParsedRequest } from '../reminders/parse.ts';
 import { checkInput, clean, ReplyGuard, takeover, withoutLinks } from '../../ai/guard.ts';
 import { severalRequests } from './split.ts';
 import { askedFeeling, empathy, factOf, feelingLine, quick, solved, wantsActions, wantsFact, wantsNear, ACTIONS, trick, type Game } from './fun.ts';
 import { findMistakes } from '../coach/rules.ts';
 import { repair, SentenceSplitter } from '../../speech/turns.ts';
-import { fallback, falseClaim, ReplyShaper } from '../../ai/shape.ts';
+import { depth, fallback, falseClaim, ReplyShaper } from '../../ai/shape.ts';
 import { COMFORT, heavy, joke, kind, wantsCalm, wantsJoke } from '../care/calm.ts';
 import { careRequest, type CareRequest } from '../care/service.ts';
 import { parseAbout, relevant } from '../memory/about.ts';
@@ -70,6 +73,9 @@ export interface Output {
   /** Opens a page of the window. */ open?(page: Page): void;
   /** What the otter itself did today, from its diary. */ diary?(): string;
   /** Keeps a topic for the Practice page. */ topic?(topic: string): void;
+  /** Does something with the app or the computer, and returns what to say. Null when it was not meant that way after all. */ run?(c: Command): Promise<{ say: string; options?: string[] } | null>;
+  /** Makes a learning path with ordered steps. */ path?(topic: string, interview: boolean): Promise<LearningPath>; /** What is being practised now. */ session?(): PracticeSession | null;
+  /** The messages of this part of the chat are gone. */ cleared?(): void;
   /** Something went wrong. For the log only, the person is told in the chat. */
   failed?(error: unknown): void;
 }
@@ -85,8 +91,12 @@ const NUDGE = /\(in \d+ minutes\)$/;
 const YES = /^(?:yes|yeah|yep|yup|sure|ok(?:ay)?|correct|right|please do|that works|perfect|yes please|exactly)\b[\s,.!]*(?:please|tomorrow|thanks|thank you|that's right|do it)?[.!]*$/i, NO = /^(?:no|nope|cancel|never ?mind|forget it|don't|stop)\b/i;
 /** "Cancel the call reminder" and "don't disturb me" begin like a no, but they are requests of their own. */
 const isNo = (t: string): boolean => NO.test(t) && t.split(/\s+/).length <= 8 && !listRequest(t) && !careRequest(t) && !focusRequest(t);
-const CRISIS = /\b(?:kill(?:ing)? myself|suicid\w*|end(?:ing)? my life|want to die|hurt(?:ing)? myself|self[- ]harm|no reason to live|better off dead)\b/i;
+const CRISIS = /\b(?:kill(?:ing)? myself|suicid\w*|end(?:ing)? my life|want to die|hurt(?:ing)? myself|self[- ]harm|no reason to live|better off (?:dead|without me)|take my (?:own )?life|wish i (?:was|were) (?:dead|never born)|(?:end|ending) it all|tired of (?:living|being alive)|cutting myself|(?:do not|don['’]?t) want to (?:be alive|exist|wake up any ?more|be here any ?more|live(?! (?:in|with|here|there|at|on|near|alone|like|so|under)\b))|(?:can(?:no|['’]?)t) go on (?:living|any ?more|like this))\b/i;
 const CARE = "I'm really glad you told me. This sounds very heavy, and you deserve real support from a person right now. If you might be in danger, please call your local emergency number. You can find a free, confidential helpline for your country at findahelpline.com. Is there someone you trust who could be with you now?";
+/** In a talk, "what should I do?" asks a friend, not the to-do list. */
+const SAVED = /\b(?:remind(?:er)?s?|to-?dos?|(?:my|the) (?:\w+ )?lists?|notes?|today|tomorrow|this week|schedule|calendar|plans?|tasks?)\b/i;
+/** In a talk, only clear words like these save something. */
+const EXPLICIT = /\b(?:remind(?:er)?|to-?do|(?:my|the|a) (?:\w+ )?list|note (?:down|that)|(?:take|make|add) a note|write (?:it|this|that) down|alarm|timer|cancel|delete|schedule)\b/i;
 const PRACTICE = /\b(?:practi[cs]e|prepare(?: me)?|prep|rehearse|mock)\b/i;
 const you = (t: string) => t.replace(/\bmy\b/gi, 'your').replace(/\bmyself\b/gi, 'yourself').replace(/\bI'm\b/g, "you're").replace(/\bI\b/g, 'you');
 const low = (t: string) => (/^[A-Z][a-z]/.test(t) && !/^(?:I|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/.test(t) ? t[0]!.toLowerCase() + t.slice(1) : t);
@@ -117,8 +127,15 @@ export class ConversationService {
   readonly growth: GrowthService;
   constructor(d: ConversationService['d']) { this.growth = new GrowthService(d.db); this.d = { ...d, out: { ...d.out, idle: () => { if (!this.waiting.length) d.out.idle(); } } }; this.archive = new ArchiveService(d.db); this.cache = new AnswerCache(d.db, d.now); this.reports = new ReportService(d.db); this.reviews = new ReviewService(d.db); this.insights = new InsightService(d.db); this.wake(loadThread(d.db, this.now())); }
 
-  history(limit = 200): ChatMessage[] { return (this.d.db.prepare('SELECT * FROM (SELECT * FROM messages ORDER BY id DESC LIMIT ?) ORDER BY id').all(limit) as Row[]).map((r) => ({ id: r.id, role: r.role, text: r.text, at: r.at, card: r.card ? parsed<ChatCard | null>(r.card, null) : null, via: r.via })); }
-  clear(): void { this.stop(); this.cache.clear(); this.d.db.exec('DELETE FROM messages'); this.archive.clear(); this.corrections = []; this.pending = []; this.game = null; this.flow = null; this.expecting = null; this.long = null; this.listing = null; this.nameless = 0; this.back = 0; this.telling = null; this.along = null; this.aside = null; this.kept = null; saveThread(this.d.db, null); }
+  /** Which part of the chat is open. */
+  private get room(): Room { return this.d.settings().room ?? 'general'; }
+  /** When it changed the part by itself. Later, it goes back by itself too. */ private shifted = 0; /** In a talk: how often something heavy came up, and whether they only want to be heard. */ private weight = 0; private hush = false; /** Said once that there is no AI. */ private warned = false;
+  /** Each part of the chat has its own messages, and an answer is built only on those. */
+  history(limit = 200, room = this.room): ChatMessage[] { return (this.d.db.prepare('SELECT * FROM (SELECT * FROM messages WHERE room=? ORDER BY id DESC LIMIT ?) ORDER BY id').all(room, limit) as Row[]).map((r) => ({ id: r.id, role: r.role, text: r.text, at: r.at, card: r.card ? parsed<ChatCard | null>(r.card, null) : null, via: r.via, room: r.room })); }
+  /** Clears one part of the chat, or all of them. */
+  clear(room?: Room): void {
+    this.stop(); this.weight = 0; this.hush = false; if (room) this.d.db.prepare('DELETE FROM messages WHERE room=?').run(room); else this.d.db.exec('DELETE FROM messages'); if (room === 'talk') return; this.cache.clear(); this.archive.clear(); this.corrections = []; this.pending = []; this.game = null; this.flow = null; this.expecting = null; this.long = null; this.listing = null; this.nameless = 0; this.back = 0; this.telling = null; this.along = null; this.aside = null; this.kept = null; saveThread(this.d.db, null);
+  }
 
   /** A thread from hours ago. It does not get in the way of something new, and waits to be asked for. */
   private aside: Thread | null = null; private kept: string | null = null; private seen = 0;
@@ -155,7 +172,7 @@ export class ConversationService {
   stop(): void { this.abort?.abort(); this.abort = null; const w = this.waiting; this.waiting = []; for (const m of w) m.done(); }
 
   add(role: 'user' | 'assistant', text: string, card: ChatCard | null = null, via: string | null = null): ChatMessage {
-    const at = this.now(), id = Number(this.d.db.prepare('INSERT INTO messages (role, text, at, card, via) VALUES (?,?,?,?,?)').run(role, text, at, card ? JSON.stringify(card) : null, via).lastInsertRowid), m = { id, role, text, at, card, via };
+    const at = this.now(), { room } = this, id = Number(this.d.db.prepare('INSERT INTO messages (role, text, at, card, via, room) VALUES (?,?,?,?,?,?)').run(role, text, at, card ? JSON.stringify(card) : null, via, room).lastInsertRowid), m = { id, role, text, at, card, via, room };
     this.d.out.message(m); return m;
   }
   /** Something Quibbit says without being asked, such as a greeting. */
@@ -207,17 +224,70 @@ export class ConversationService {
     if (l.do === 'correct') { const asked = this.history(12).filter((m) => m.role === 'user' && m.id < id).at(-1)?.text.trim() ?? ''; if (!asked || asked.length > 200) return this.say('What was that about? Say it like: when I ask “…”, say “…”.'); kept(growth.teach(asked, 'say', l.does, this.now())); return this.say(`Thank you, I learned that. Next time you say “${asked}”, I’ll answer: ${l.does}`); }
     kept(growth.teach(l.say, l.kind, l.does, this.now())); this.say(l.kind === 'say' ? `Learned! When you say “${l.say}”, I’ll say: ${l.does}` : `Learned! “${l.say}” now means: ${l.does}.`);
   }
+  /** Opens another part of the chat, and takes the message that led there along. */
+  private goTo(room: Room, id: number, byItself = true): void {
+    if (room === this.room) return; this.d.out.adjust({ room }); if (this.room !== room) return;
+    const move = this.d.db.prepare('UPDATE messages SET room=? WHERE id=?'); for (const m of [id, ...this.waiting.map((w) => w.id)]) move.run(room, m); this.shifted = byItself && room !== 'general' ? this.now() : 0; this.weight = 0; this.hush = false; this.see();
+  }
+  private see(): void { const s = this.d.settings(); this.archive.sees = s.linkTalks ? 'all' : this.room === 'talk' ? 'talk' : 'rest'; }
+  /** Where this message belongs, when that is clear. Something to do is done wherever they are, so it never moves them. */
+  private shift(text: string, id: number): void {
+    const s = this.d.settings(); /* Asked for plainly, so a quiz or a question that is still open ends here. */ if (s.autoRoom && this.room !== 'talk' && wantsTalk(text)) { this.pending = []; this.game = null; this.flow = null; this.confirm = null; this.expecting = null; }
+    if (!s.autoRoom || this.pending.length || this.game || this.flow || this.confirm || this.expecting || isLong(text)) return; const f = feeling(text);
+    if (this.room !== 'talk') { if ((wantsTalk(text) || (f && f !== 'happy' && f !== 'tired' && (text.trim().split(/\s+/).length > 3 || /^i(?:['’]m| am| feel)\b/i.test(text.trim())))) && !wantsCalm(text) && !english(text) && !this.practiceTopic(text) && !severalRequests(text, this.now()).length) return this.goTo('talk', id); }
+    // Much later, a talk that was opened by itself is over.
+    if (this.shifted && !f && this.seen && this.now() - this.seen > 30 * 60_000) this.goTo('general', id);
+  }
+  private greet(room: Room): string {
+    if (room === 'general') return 'Okay, back to everything. What’s next?'; if (room === 'practice') return `Practice time! I listen, tell you one thing to improve, and ask the next question. ${nextQuestion(this.d.out.session?.() ?? null, this.turns, [], '')}`;
+    // A friend remembers what was hard the last time.
+    const last = this.history(60, 'talk').findLast((m) => m.role === 'user' && this.now() - m.at > 6 * 3_600_000 && this.now() - m.at < 21 * 86_400_000 && !['happy', null].includes(feeling(m.text)) && mirror(m.text)); return last ? `I’m here. ${named(last.at, this.now())} you told me: ${low(mirror(last.text)!)}. How is that now?` : 'I’m all ears, and there’s no hurry. This stays between us. What’s on your mind?';
+  }
+  /** Does what was asked, right away. Returns whether that was everything in the message. */
+  private async command(found: Command[], rest: string, id: number): Promise<boolean> {
+    const { out, memory } = this.d, said: string[] = []; let card: ChatCard | null = null;
+    for (const c of found) {
+      if (c.do === 'say') said.push(c.say);
+      else if (c.do === 'set') { if (c.change.useMemory === false && this.room !== 'general') this.see(); out.adjust(c.change); if (c.change.linkTalks !== undefined) this.see(); said.push(c.say); }
+      else if (c.do === 'room') { const same = this.room === c.room; this.goTo(c.room, id, false); if (this.room === 'talk') out.face('listen'); said.push(same && c.room === 'talk' ? 'I’m all ears. Tell me.' : this.greet(c.room)); }
+      else if (c.do === 'clear') { const { room } = this; this.confirm = { say: '', confirm: { run: () => { this.clear(room); out.cleared?.(); return 'All clean. A fresh start!'; }, no: 'Okay, I kept it.' } }; said.push(`Shall I delete all messages in ${room === 'talk' ? 'Conversation' : room === 'practice' ? 'Practice' : 'General'}? Notes, lists and reminders stay. This can’t be undone.`); card = { type: 'choice', title: '', options: ['Yes, delete them', 'No, keep them'] }; }
+      else if (c.do === 'forget') { this.confirm = { say: '', confirm: { run: () => { memory.clear(); out.changed('memory'); return 'Done. I forgot what I knew about you.'; }, no: 'Okay, I kept it.' } }; said.push('Shall I forget everything you told me about yourself? This can’t be undone.'); card = { type: 'choice', title: '', options: ['Yes, forget it', 'No, keep it'] }; }
+      else if (c.do === 'topics') { for (const t of c.topics) out.topic?.(t); said.push(`Added ${c.topics.length} topics to your practice list: ${c.topics.join(', ')}.`); card = { type: 'choice', title: '', options: [`Practise ${c.topics[0]}`, 'Later'] }; }
+      else if (c.do === 'plan' && out.path) { const p = await out.path(c.topic, c.interview), next = p.steps.find((s) => !s.done) ?? p.steps[0]!; said.push(`Here is your path for ${p.topic}:\n${p.steps.map((s, i) => `${i + 1}. ${s.title}${s.done ? ' (done)' : ''}`).join('\n')}\nIt is on the Practice page too. Shall we start?`); card = { type: 'choice', title: '', options: [`Practise ${next.title}`, 'Later'] }; }
+      else { const r = await out.run?.(c); if (r) { said.push(r.say); if (r.options?.length) card = { type: 'choice', title: '', options: r.options }; } }
+    }
+    if (!said.length) return false; const more = rest ? severalRequests(rest, this.now()) : []; if (more.length) this.act(more, said.join(' ')); else this.say(said.join(' '), card); return true;
+  }
+  /** In a talk. A strong model answers by itself, with its own instructions. Without one, fixed rules listen better than a very small model does. */
+  private async friend(text: string): Promise<boolean> {
+    const state = await this.d.router.status(), s = { ok: state.ok && !state.trouble, basic: state.basic }, f = feeling(text), around = () => ({ turn: this.turns, mine: this.history(12).filter((m) => m.role === 'assistant').map((m) => m.text), heavy: this.weight, quiet: this.hush, said: this.history(12).filter((m) => m.role === 'user').map((m) => m.text).join(' ') });
+    if (f && f !== 'happy') this.weight++; const a = attend(text, around(), !s.ok); if (a?.quiet !== undefined) this.hush = a.quiet; if (!a || (s.ok && !s.basic && a.quiet !== true && !a.options)) { if (f) this.d.out.face(f === 'happy' ? 'celebrate' : f === 'sad' || f === 'lonely' ? 'hug' : 'love'); return false; }
+    this.d.out.face(a.face); this.say(a.say, a.options ? { type: 'choice', title: '', options: a.options } : null); return true;
+  }
+  /** In practice: a small correction, then the next question. */
+  private async mentor(text: string, found: Correction[]): Promise<boolean> {
+    if (text.split(/\s+/).length < 4 || /\?\s*$/.test(text) || worldly(text) || this.practiceTopic(text)) return false; const s = await this.d.router.status(); if (s.trouble) s.ok = false; this.fix = found.length ? remarks(found, this.turns) : ''; if (s.ok && !s.basic) return false;
+    const all = this.history(40); this.say(`${remarks(found, this.turns)} ${nextQuestion(this.d.out.session?.() ?? null, this.turns, all.filter((m) => m.role === 'assistant').map((m) => m.text), all.filter((m) => m.role === 'user').map((m) => m.text).join(' '))}`); this.d.out.face(found.length ? 'encourage' : 'proud'); return true;
+  }
+  private fix = '';
   private async turn(id: number, text: string): Promise<void> {
     const { out } = this.d, name = this.d.settings().petName; this.current = id;
     if (CRISIS.test(text)) { this.pending = []; this.flow = null; this.expecting = null; out.face('love'); return this.say(CARE); }
     const taught = this.pending.length || this.game || this.flow || this.confirm || this.expecting ? null : this.growth.known(text); if (taught?.kind === 'say') { out.face('happy'); return this.say(taught.does); } if (taught) text = taught.does;
     const verdict = checkInput(text); if (!verdict.ok) { this.pending = []; this.expecting = null; out.face(verdict.reason === 'harm' ? 'confused' : 'giggle'); return this.say(verdict.reply); }
-    if (this.d.settings().useMemory && [...this.d.memory.learn(text), ...this.d.memory.notice(text, this.now())].length) out.changed('memory');
-    const found = findMistakes(text); this.corrections.push(...found);
+    // Rules listen for the request itself, so a greeting by name in front of it is dropped.
+    const words0 = text.replace(new RegExp(`^(?:(?:hey|hi|hello|ok|okay)[ ,]+)?(?:${name.replace(/[^\p{L}\p{N} ]/gu, '.')}|quibbit)[ ,!.]+(?=\\S)`, 'iu'), '');
+    this.see(); const { found: wanted, rest } = commandsIn(repair(words0), this.d.settings(), this.now()); if (wanted.length && (await this.command(wanted, rest, id))) { this.seen = this.now(); return; }
+    // "Turn off the water reminders" means its own nudges, unless they saved such a reminder themselves.
+    const nudge = careRequest(words0); if (nudge?.do === 'set' && nudge.minutes === 0 && !byWords(this.d.reminders.list(), nudge.what, this.now()).length) return this.say(out.care(nudge));
+    this.shift(words0, id); if (this.room !== 'general' && wantsOut(words0)) { const was = this.room; this.goTo('general', id); if (this.d.settings().room === 'general') { out.face('happy'); return this.say(was === 'talk' ? 'Okay. Thank you for talking with me. I’m here whenever you need me.' : 'Well done today! Practice is over. What’s next?'); } }
+    // What is said in a talk stays there, unless they connected it with the rest.
+    const apart = this.room === 'talk' && !this.d.settings().linkTalks;
+    if (!apart && this.d.settings().useMemory && [...this.d.memory.learn(text), ...this.d.memory.notice(text, this.now())].length) out.changed('memory');
+    const found = apart ? [] : findMistakes(text); this.corrections.push(...found);
     for (const c of found) this.d.db.prepare("INSERT INTO corrections (said, better, why, origin, at, context) VALUES (?,?,?,?,?,'chat')").run(c.said, c.better, c.why, c.from, this.now());
     for (const c of found) this.reviews.add(c.said, c.better, this.now());
-    // Rules listen for the request itself, so a greeting by name in front of it is dropped.
-    const words0 = text.replace(new RegExp(`^(?:(?:hey|hi|hello|ok|okay)[ ,]+)?(?:${name.replace(/[^\p{L}\p{N} ]/gu, '.')}|quibbit)[ ,!.]+(?=\\S)`, 'iu'), ''); let plainText = this.meant(spelled(repair(words0))); this.turns++;
+    let plainText = this.meant(spelled(repair(words0))); this.turns++;
     // Hours later, the next words are not an answer to the old question.
     if (this.seen && this.now() - this.seen > FRESH) { const t = this.thread(); if (t) { this.aside = { ...t, at: this.seen }; this.pending = []; this.game = null; this.flow = null; this.expecting = null; this.listing = null; this.nameless = 0; this.telling = null; this.long = null; } this.confirm = null; } this.seen = this.now();
     const goOn = wantsBack(plainText); if (goOn && (await this.goOn(goOn.sure, id))) return;
@@ -226,12 +296,12 @@ export class ConversationService {
     const lesson = this.pending.length || this.game || this.flow || this.confirm ? null : lessonRequest(text); if (lesson) return this.lesson(lesson, id);
     // A question about something saved is answered before anything could be saved from its words. What was waiting for an answer goes on waiting.
     if (wantsActions(plainText)) { out.face('happy'); return this.say('Here are some things I can do. Tap one, or just say it, like “climb”.', { type: 'choice', title: '', options: ACTIONS }); }
-    if (!this.flow && !this.game && !isLong(text) && this.lookUp(plainText, id)) return;
+    if (!this.flow && !this.game && !isLong(text) && !(this.room === 'talk' && !SAVED.test(plainText)) && this.lookUp(plainText, id)) return;
     const look = backRequest(plainText), wentBack = this.back; this.back = 0; /* A full question means the answer before the one just given. A bare "before that" can mean anything, unless they were looking back already. */ const from = wentBack || (/\bdid\b/i.test(plainText) ? 1 : 0); if (look && (look.step !== 'more' || from)) { const told = lookBack(look, this.history(200).filter((m) => m.id < id), from); this.back = told.at; return this.say(told.say); }
     if (/^(?:please )?(?:stop|that's it|it(?:'s| is) over|stop (?:it|listening(?: along)?|now))[.! ]*$/i.test(plainText) && out.listen?.(false)) return this.say('Okay, one moment. I’m putting it together.');
     if (LISTEN.test(plainText) && out.listen) { out.listen(true); return this.say('Okay, I’m listening along: to the computer and to the room. Say or press “Stop” when it is over.'); }
     if (this.along && this.now() - this.along.at < 2 * 3_600_000) { const told = askHeard(plainText, this.along.text); if (told) { this.long = this.along.text; return this.say(told, { type: 'choice', title: '', options: ['Save it as a note'] }); } }
-    const start = this.expecting, long = this.long; this.expecting = null; this.long = null; const whole = isLong(text) ? [] : severalRequests(plainText, this.now());
+    const start = this.expecting, long = this.long; this.expecting = null; this.long = null; const /* In a talk, "I have to see my boss tomorrow" is something they tell, not something to save. */ told0 = this.room === 'talk' && !EXPLICIT.test(plainText), whole = isLong(text) || told0 ? [] : severalRequests(plainText, this.now());
     // A question of their own, or a request about something else, is not the answer to what it asked.
     const other = start && !start.endsWith(':') && (/\?\s*$|^(?:what|who|why|how|where|can you|could you|do you|are you|is|tell me|quiz me|show me|i (?:think|feel|love|hate|like|am|was)|i'm)\b/i.test(plainText) || aboutMe(plainText, this.d.settings(), 0) !== null);
     if (start && !other) { if (isNo(plainText)) return this.say('Okay, never mind.'); if (!whole.length && !clarify(plainText, false)) plainText = `${start} ${start.endsWith(':') ? plainText : low(plainText)}`; }
@@ -243,7 +313,7 @@ export class ConversationService {
     if (/^(?:please )?(?:undo|undo (?:that|it|this|the last (?:one|thing))|take (?:that|it) back|(?:actually |no,? |wait,? )*(?:bring|get|put) (?:it|that|them) back)(?: please)?[.! ]*$/i.test(plainText)) { const label = this.d.notes.undo(); for (const k of ['notes', 'todos', 'reminders', 'memory', 'progress'] as const) out.changed(k); this.d.reminders.check(); if (label) out.effect?.('undo'); return this.say(label ? `Done. ${label}.` : 'There is nothing to undo.'); }
     const keep = /^(?:(?:please|can you|could you) )*(?:add|save|put|keep) (?:the topic )?(.{3,120}?) (?:to|in|as) (?:my |a |the )?(?:practi[cs]e(?: topics?| list| page)?|practi[cs]e|topics)[.! ]*$/i.exec(plainText)?.[1]; if (keep && out.topic) { const t = keep.replace(/^["“]|["”]$/g, ''), topic = t[0]!.toUpperCase() + t.slice(1); out.topic(topic); return this.say(`“${topic}” is in your practice topics now. Shall we try it?`, { type: 'choice', title: '', options: [`Practise ${topic}`, 'Later'] }); }
     const vague = /^(?:add|put) (?:this|that|it)(?: one)? to (?:my |the )?(?:(?:[\w-]+ )?list|to-?dos?|to do|tasks)[.! ]*$/i.test(plainText) ? this.justSaid(id) : null; if (vague?.length) return this.act(vague.map((t) => ({ kind: 'todo', text: t })));
-    if (!start && !isLong(text) && this.organise(plainText, spelled(repair(lines(words0))), whole)) return;
+    if (!start && !told0 && !isLong(text) && this.organise(plainText, spelled(repair(lines(words0))), whole)) return;
     if (this.fun && /^(?:(?:ok|okay|haha|hehe|yes|please|tell me|give me|and|now)[ ,]+)*(?:another(?: one)?|one more(?: time)?|more|again|next(?: one)?)(?: please)?[.!? ]*$/i.test(plainText)) plainText = this.fun;
     // "My name is Rahul" is an answer on its own. With more behind it, the name is kept and the rest is answered as usual.
     const called = /^(?:hi,? |hello,? |hey,? )?(?:my name is|my name's|(?:you can |please )?call me|i am called) ([\p{L}'-]{2,30}(?: \p{Lu}[\p{L}'-]{1,30})?)(?=[.!, ]*$|(?:,| and) )/iu.exec(plainText)?.[1];
@@ -269,17 +339,18 @@ export class ConversationService {
     if (timer && quiet!.do === 'left') { const m = Math.max(1, Math.ceil((timer.dueAt - this.now()) / 60_000)); return this.say(`${m} ${m === 1 ? 'minute' : 'minutes'} left on your timer.`); }
     if (timer) { this.d.reminders.act(timer.id, 'cancel'); this.d.notes.remember('Timer restored', () => this.d.reminders.restore(timer)); out.changed('reminders'); return this.say('Timer stopped.'); }
     if (quiet) return this.say(out.focus(quiet));
-    const want = wish(plainText, this.d.settings()); if (want) { out.adjust(want.change); return this.say(want.say); }
+    const want = wish(plainText, this.d.settings()) ?? wish(plainly(plainText), this.d.settings()); if (want) { out.adjust(want.change); return this.say(want.say); }
     const care = careRequest(plainText); if (care) return this.say(out.care(care));
     const heavyNow = this.now() - this.comforted < 10 * 60_000, before = this.lastWords(), little = (heavyNow && /\bwhat (?:should|can|do) i do\b/i.test(plainText)) || !/[\p{L}\p{N}]/u.test(plainText) ? small(plainText || text, { before, basic: true, name: this.d.settings().name, turn: this.turns, heavy: heavyNow }) : null; if (little) return this.little(little);
-    const asksList = listRequest(plainText), listed = asksList && answerList(asksList, this.d, this.now()); if (listed) { if (listed.confirm) this.confirm = listed; else { listed.changed?.forEach((k) => out.changed(k)); this.signed(listed); } return this.say(listed.say, listed.options ? { type: 'choice', title: '', options: listed.options } : null); }
+    const asksList = this.room === 'talk' && !SAVED.test(plainText) ? null : listRequest(plainText), listed = asksList && answerList(asksList, this.d, this.now()); if (listed) { if (listed.confirm) this.confirm = listed; else { listed.changed?.forEach((k) => out.changed(k)); this.signed(listed); } return this.say(listed.say, listed.options ? { type: 'choice', title: '', options: listed.options } : null); }
     const unsure = doubt(plainText); if (unsure) { out.face('listen'); return this.say(unsure); }
     // "Also buy a gift for mom", right after something was saved, belongs to it.
     const also = /^(?:and |oh |oh and )?also,? (?:i (?:need|have) to |to )?(.{3,120}?)[.! ]*$/i.exec(plainText)?.[1]; if (also && VERB.test(also) && !/\?\s*$/.test(plainText) && this.history(2).some((m) => m.role === 'assistant' && ['reminder', 'todo'].includes(m.card?.type ?? '')) && !whole.length) return this.act([{ kind: 'todo', text: also }]);
-    const missing = clarify(plainText, this.turns < 3); if (missing) { this.expecting = missing.then ?? null; return this.say(missing.say, missing.options ? { type: 'choice', title: '', options: missing.options } : null); }
+    const missing = told0 ? null : clarify(plainText, this.turns < 3); if (missing) { this.expecting = missing.then ?? null; return this.say(missing.say, missing.options ? { type: 'choice', title: '', options: missing.options } : null); }
     const only = start && whole.length === 1 ? whole[0]! : start && !other ? severalRequests(plainText, this.now())[0] : undefined; if (!other && start?.startsWith('remind me to') && only?.kind === 'reminder' && only.message === 'Reminder') { this.expecting = `${plainText.replace(/^remind me to/i, 'remind me').replace(/[.!?]+$/, '')} to`; return this.say('Got it. And what should I remind you about?'); }
     const requests = isLong(text) ? severalRequests(text, this.now()) : start ? severalRequests(plainText, this.now()) : whole; if (requests.length) return this.act(requests);
-    if (isLong(text)) return this.read(text);
+    if (isLong(text) && this.room !== 'talk') return this.read(text);
+    if (this.room === 'talk' && (await this.friend(plainText))) return; if (this.room === 'practice' && (await this.mentor(plainText, found))) return;
     const guided = wantsFlow(plainText); if (guided) return this.go(begin(guided));
     const past = recallRequest(plainText, this.now()); if (past) { if (past !== 'last') return this.say(this.archive.answer(past, this.now())); const morning = new Date(this.now()).setHours(0, 0, 0, 0); if (!/\b(?:last|previous)\b/i.test(plainText) && this.archive.told(morning, this.now() + 1).length) return this.say(this.archive.answer({ topic: '', from: morning, until: this.now() + 1, when: 'today' }, this.now())); const day = this.archive.lastDay(this.now()); return this.say(this.archive.answer(day ? { topic: '', from: day, until: day + 86_400_000, when: named(day, this.now()).toLowerCase().replace(/on (\w)/, (_m, c: string) => `on ${c.toUpperCase()}`) } : { topic: '', from: 0, until: 1, when: '' }, this.now())); }
     const period = reportRequest(plainText); if (period) { out.face('proud'); return this.say(this.reports.build(period, this.now()).say, { type: 'report', title: period }); }
@@ -292,10 +363,10 @@ export class ConversationService {
     const rules = !this.d.settings().aiFirst || !(await this.d.router.status()).ok; /* Without a working model there is nothing else to use. */ const teach = english(plainText); if (teach && rules) { out.face('proud'); return this.say(teach.say, teach.options ? { type: 'choice', title: '', options: teach.options } : null); }
     // What the last answer was about goes on for one more message: "yes", "tell me more".
     const told2 = this.telling; this.telling = null; if (told2?.more.length && wantsMore(plainText)) return this.explain(further(told2));
-    const sureOf = knownThing(plainText); if (sureOf) { if (rules) return this.explain(sureOf); this.telling = sureOf.more.length ? { title: sureOf.title, more: sureOf.more } : null; return this.reply(sureOf.say, { sure: [sureOf.say, ...sureOf.more].join(' ') }); }
+    const sureOf = knownThing(plainText); if (sureOf) { if (rules) return this.explain(sureOf, depth(plainText, this.d.settings().replyLength) === 'deep'); this.telling = sureOf.more.length ? { title: sureOf.title, more: sureOf.more } : null; return this.reply(sureOf.say, { sure: [sureOf.say, ...sureOf.more].join(' ') }); }
     if (askedFeeling(plainText)) return this.say(feelingLine(out.feeling()));
     if (/\b(?:my mistakes|correct my english|any mistakes|how was my english|show (?:my )?corrections)\b/i.test(text)) return this.reportMistakes();
-    const topic = this.practiceTopic(plainText); if (topic) { this.say(`Great, let's practise ${topic.label}. I've prepared a short brief. Open it when you're ready, then tell me in your own words.`, { type: 'practice', title: topic.label }); return out.practice(topic.topic, topic.interview); }
+    const topic = this.practiceTopic(plainText); if (topic) { if (this.d.settings().autoRoom) this.goTo('practice', id); this.say(`Great, let's practise ${topic.label}. I've prepared a short brief. Open it when you're ready, then tell me in your own words.`, { type: 'practice', title: topic.label }); return out.practice(topic.topic, topic.interview); }
     const calm = wantsCalm(plainText); if (calm) { this.say(`Good idea. Let's breathe together for ${calm === 1 ? 'a minute' : `${calm} minutes`}. Follow my tummy.`, null, false); return out.breathe(calm); }
     if (wantsJoke(plainText)) { this.fun = 'tell me a joke'; const j = joke(Math.floor(this.now() / 86_400_000) + this.turns); out.face(j.mood); return this.say(j.text); }
     if (wantsFact(plainText)) { this.fun = 'tell me something interesting'; out.face('curious'); return this.say(`${factOf(this.turns)} Did you know that?`); }
@@ -303,7 +374,7 @@ export class ConversationService {
     if (/^i (?:just )?want to talk[.!]*$/i.test(plainText)) { out.face('listen'); return this.say("I'm all ears, and there's no hurry. What's on your mind?"); }
     const words = { before, name: this.d.settings().name, turn: this.turns, heavy: heavyNow }, talk = small(plainText, { ...words, basic: true }) && small(plainText, { ...words, basic: rules }); if (talk) { if (talk.face === 'read') this.fun = 'tell me a story'; return this.little(talk); }
     // Kind words and a way to feel better come first. After that, the model listens and answers.
-    const weight = heavy(plainText); if (weight) { out.face(weight === 'sad' ? 'hug' : 'love'); if (this.now() - this.comforted > 10 * 60_000) { this.comforted = this.now(); return this.say(kind(weight, this.turns), { type: 'choice', title: '', options: COMFORT }); }
+    const weight = this.room === 'talk' ? null : heavy(plainText); if (weight) { out.face(weight === 'sad' ? 'hug' : 'love'); if (this.now() - this.comforted > 10 * 60_000) { this.comforted = this.now(); return this.say(kind(weight, this.turns), { type: 'choice', title: '', options: COMFORT }); }
       // A small model answers pain with office phrases, so the kind words stay fixed.
       if ((await this.d.router.status()).basic) return this.say(`${kind(weight, this.turns)} Do you want to tell me what happened next?`); }
     const exact = fact(plainText, this.now()); if (exact) return this.say(exact);
@@ -447,7 +518,8 @@ export class ConversationService {
   }
   /** What was just explained, so that "yes" or "more" can go on with it. */
   private telling: { title: string; more: string[] } | null = null;
-  private explain(k: { say: string; title: string; more: string[] }): void {
+  private explain(k: { say: string; title: string; more: string[] }, full = false): void {
+    if (full && k.more.length) { this.telling = null; this.d.out.face('proud'); return this.say([k.say, ...k.more].join('\n\n'), k.title ? { type: 'choice', title: '', options: [`Let’s practise explaining ${k.title}`] } : null); }
     this.telling = k.more.length ? { title: k.title, more: k.more } : null; this.d.out.face('proud'); const go = [...(k.more.length ? ['Tell me more'] : []), ...(k.title ? [`Let’s practise explaining ${k.title}`] : [])];
     this.say(k.more.length ? `${k.say}${k.say.includes('\n') ? '\n' : ' '}Want to hear more?` : k.say, go.length ? { type: 'choice', title: '', options: go } : null);
   }
@@ -531,29 +603,29 @@ export class ConversationService {
     const mode = help.where ?? s.mode, { basic, label } = await router.status(help.where); if (abort.signal.aborted) return;
     if (basic && otherScript(this.history(60).find((m) => m.id === this.current)?.text ?? '')) { this.abort = null; out.face('confused'); return this.say('I only understand English for now. Can you try it in simple English? Small mistakes are fine, that is how we learn.'); }
     const later = new Set(this.waiting.map((w) => w.id)), all = this.history(60).filter((m) => !later.has(m.id)), asked = all.find((m) => m.id === this.current), ordered = asked ? [...all.filter((m) => m !== asked), asked] : all;
-    const recent = mode === 'online' ? shareable(ordered) : ordered.filter((m) => m.card?.type !== 'problem'); let size = 0; const turns: ChatTurn[] = [], length = s.replyLength;
+    const recent = mode === 'online' ? shareable(ordered) : ordered.filter((m) => m.card?.type !== 'problem'); let size = 0; const turns: ChatTurn[] = [];
     // Keep the newest messages that fit comfortably in a small model's memory.
     for (const m of recent.reverse()) { size += m.text.length; if (size > (basic ? 1500 : 5000) || turns.length >= (basic ? 6 : 16)) break; turns.unshift({ role: m.role, content: m.text.slice(0, 2000) }); }
     while (turns[0]?.role === 'assistant') turns.shift();
-    const message = turns.at(-1)?.content ?? '', before = turns.filter((t) => t.role === 'assistant').at(-1)?.content ?? '';
+    const message = turns.at(-1)?.content ?? '', length = depth(message, s.replyLength), { room } = this, before = turns.filter((t) => t.role === 'assistant').at(-1)?.content ?? '';
     // A question about the world goes to a small model alone. Its character and the chat before only confuse it. A short "why?" still needs what came before.
     const ask = Boolean(help.sure || help.wrong) || worldly(message), list = ask ? listSize(message) : 0, lean = ask && basic && (!/\b(?:it|its|that|this|they|them|those|these|he|she)\b/i.test(message) && message.split(/\s+/).length > 2); if (lean) turns.splice(0, turns.length - 1);
-    const known = ask && basic ? [] : router.allows('memory', mode) ? [...(s.about ? relevant(parseAbout(s.about).fields, message, basic ? 1 : 6) : []), ...(s.useMemory ? memory.relevant(message, basic ? 2 : 8) : [])] : [];
+    const known = ask && basic ? [] : router.allows('memory', mode) ? [...(s.about ? relevant(parseAbout(s.about).fields, message, basic ? 1 : 6) : []), ...(s.useMemory && (room !== 'talk' || s.linkTalks) ? memory.relevant(message, basic ? 2 : 8) : [])] : [];
     // What the person said longer ago, when it belongs to this message. The start of a long chat is kept as its main sentences.
     const past = !(ask && basic) && s.useMemory && router.allows('memory', mode) ? this.archive.related(message, this.now()) : null; if (past) known.push(past);
     // Saved plans and notes help it to give answers that fit. They stay on this computer: online, only what is shared in Settings goes out.
-    if (mode === 'local' && !basic) known.push(...related(message, this.d, this.now()));
+    if (mode === 'local' && !basic && room !== 'talk') known.push(...related(message, this.d, this.now()));
     // A general question that was answered before needs no model. Another model or answer length gets its own answer.
     const general = ask && !help.sure && !help.wrong && !known.length && steady(message), model = `${label}|${length}`; if (help.wrong) this.cache.drop('answer', message);
     const give = (kept: { text: string; via: string } | null): boolean => { if (kept) { out.speak(kept.text, true); this.add('assistant', kept.text, null, kept.via); } return Boolean(kept); };
     if (general && give(this.cache.get('answer', message, model))) { this.abort = null; return out.idle(); }
     const finish = () => { const t = this.finishSmall(shape!, mode, message); if (general && t) this.cache.put('answer', message, model, mode, t); };
     const dropped = basic ? [] : keySentences(recent.slice(turns.length).reverse().filter((m) => m.role === 'user' && this.now() - m.at < 12 * 3_600_000).map((m) => m.text), 4);
-    const system = [ask && basic ? answerPersona(list) : basic ? smallPersona(router.allows('memory', mode) ? s.name : '', s.petName) : persona(router.allows('memory', mode) ? s.name : '', s.petName, length, ask ? { list } : null), known.length ? facts(known) : '', help.sure ? checked(help.sure) : '', help.wrong ? rethink(help.wrong) : '', dropped.length ? earlier(dropped) : ''].filter(Boolean).join('\n\n'), split = new SentenceSplitter(!basic), guard = new ReplyGuard(basic ? smallPersona('', s.petName) : persona('', s.petName, length)), shape = basic ? new ReplyShaper({ short: 2, normal: 3, long: 4 }[length], message, before, { list, plainly: ask }) : null; split.byLine = list > 0; let text = '';
+    const system = [ask && basic ? answerPersona(list, length) : basic ? (room === 'talk' ? smallFriend : smallPersona)(router.allows('memory', mode) ? s.name : '', s.petName) : room === 'talk' && !ask ? friendPersona(router.allows('memory', mode) ? s.name : '', s.petName, length, feeling(message) ?? '', this.hush) : room === 'practice' && !ask ? mentorPersona(router.allows('memory', mode) ? s.name : '', s.petName, length, out.session?.()?.topic, this.fix) : persona(router.allows('memory', mode) ? s.name : '', s.petName, length, ask ? { list } : null), known.length ? facts(known) : '', help.sure ? checked(help.sure) : '', help.wrong ? rethink(help.wrong) : '', dropped.length ? earlier(dropped) : ''].filter(Boolean).join('\n\n'), split = new SentenceSplitter(!basic), guard = new ReplyGuard(basic ? smallPersona('', s.petName) : persona('', s.petName, length)), shape = basic ? new ReplyShaper({ short: 2, normal: 3, long: 5, deep: 6 }[length], message, before, { list, plainly: ask }) : null; split.byLine = list > 0; let text = '';
     /** Shows and speaks a finished sentence from a small model, once it has been checked. */
     const sentence = (piece: string) => { const ok = shape!.take(plain(piece)); if (ok) { out.partial(shape!.text); out.speak(ok, false); } };
     try {
-      await router.chat({ where: mode, messages: [{ role: 'system', content: system }, ...turns], maxTokens: list ? 60 + list * (basic ? 40 : 60) : ask ? (basic ? { short: 90, normal: 140, long: 200 } : { short: 160, normal: 280, long: 450 })[length] : { short: basic ? 60 : 80, normal: basic ? 90 : 160, long: basic ? 140 : 300 }[length], temperature: ask ? (basic ? 0.1 : 0.3) : basic ? 0.4 : 0.7, signal: abort.signal }, (chunk) => {
+      await router.chat({ where: mode, messages: [{ role: 'system', content: system }, ...turns], maxTokens: list ? 60 + list * (basic ? 40 : 60) : ask ? (basic ? { short: 90, normal: 140, long: 220, deep: 260 } : { short: 160, normal: 280, long: 480, deep: 900 })[length] : { short: basic ? 60 : 80, normal: basic ? 90 : 160, long: basic ? 140 : 320, deep: basic ? 160 : 800 }[length], temperature: ask ? (basic ? 0.1 : 0.3) : basic ? 0.4 : 0.7, signal: abort.signal }, (chunk) => {
         if (abort.signal.aborted) return; text += chunk; if (guard.bad(text)) { text = ''; blocked = true; abort.abort(); return; }
         if (shape) { for (const piece of split.push(chunk)) sentence(piece); if (shape.done) abort.abort(); return; }
         out.partial(plain(text)); for (const piece of split.push(chunk)) if (!falseClaim(piece)) out.speak(plain(piece), false);
@@ -573,6 +645,9 @@ export class ConversationService {
       const other = mode === 'online' ? 'local' : s.onlineBackup ? 'online' : null; if (other && !help.where && !text && e.kind !== 'privacy' && (await router.status(other)).ok && !abort.signal.aborted) return await this.reply(instead, { ...help, where: other });
       if (general && !text && give(this.cache.get('answer', message))) return;
       if (instead) { this.add('assistant', instead, null, mode); out.speak(instead, true); return; }
+      // Nobody is left without an answer. That there is no AI is said once, and what else works goes on as always.
+      const calm = !text && this.room !== 'practice' && !worldly(message) ? attend(message, { turn: this.turns, mine: this.history(8).filter((m) => m.role === 'assistant').map((m) => m.text), heavy: 0, quiet: false, said: message }, true) : null;
+      if (calm && (this.room === 'talk' || (['missing', 'key', 'privacy', 'offline'].includes(e.kind) && this.warned)) && !/\?\s*$/.test(message)) { out.face(calm.face); this.add('assistant', calm.say); out.speak(calm.say, true); return; } this.warned = true;
       out.speak(e.message, true); this.add('assistant', e.message, { type: 'problem', title: e.message, action: ['key', 'missing', 'privacy', 'limit'].includes(e.kind) ? 'settings' : 'retry' });
     } finally { if (this.abort === abort) { this.abort = null; out.idle(); } }
   }
@@ -600,7 +675,7 @@ function shareable(all: ChatMessage[]): ChatMessage[] {
 /** "Open settings", "go to my history", "show me the progress page". Notes and lists are read out instead, unless they ask for the page. */
 const moveRequest = (text: string): boolean => /^(?:(?:please|can you|could you|how (?:do|can) i|i want to|hey|ok|help me) )*(?:export|back ?up|import|transfer|move|take|copy) (?:all |everything|my (?:data|stuff|things)|(?:all )?(?:of )?(?:my|your|the) (?:data|stuff|things|memory|chats|files))(?: (?:data|my data|of it|to|from|into|in|a|an|the|my|new|old|other|another|file|backup|laptop|computer|pc|machine|with me))*[.!? ]*$|^(?:(?:how|what) .{0,30})?(?:i (?:have|got|bought|am getting)|i'm getting|when i (?:change|get|buy)) (?:a |my |to a )?new (?:laptop|computer|pc)[.!? ]*$/i.test(text.trim());
 function pageRequest(text: string): Page | null {
-  const m = /^(?:(?:please|can you|could you|hey|ok) )*(open|go to|take me to|show(?: me)?|switch to)(?: up)? (?:the |my |your )?(chat|notes?|to-?dos?|reminders?|practi[cs]e|progress|reports?|history|settings)( (?:page|window|tab|screen))?(?: please)?[.!? ]*$/i.exec(text.trim()); if (!m) return null; const w = m[2]!.toLowerCase(), page: Page = /^(?:note|to|remind)/.test(w) ? 'notes' : /^pract/.test(w) ? 'practice' : /^(?:progress|report)/.test(w) ? 'progress' : (w as Page);
+  const m = /^(?:(?:please|can you|could you|hey|ok) )*(open|go to|take me to|(?:i want to |let me |i'd like to )?(?:see|view|look at|check)|show(?: me)?|switch to)(?: up)? (?:the |my |your )?(chat|notes?|to-?dos?|reminders?|practi[cs]e|progress|reports?|history|settings)( (?:page|window|tab|screen))?(?: please)?[.!? ]*$/i.exec(text.trim()); if (!m) return null; const w = m[2]!.toLowerCase(), page: Page = /^(?:note|to|remind)/.test(w) ? 'notes' : /^pract/.test(w) ? 'practice' : /^(?:progress|report)/.test(w) ? 'progress' : (w as Page);
   return page === 'notes' && !m[3] ? null : /^report/.test(w) && !m[3] ? null : page;
 }
 

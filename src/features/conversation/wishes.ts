@@ -2,6 +2,7 @@
 import { COLORS, wear } from '../../shared/colors.ts';
 import { chosen, lookNow, looks, named, thing, thingsOf, toggle } from '../../shared/looks.ts';
 import type { Look, Settings } from '../../shared/types.ts';
+import { clock, untilIn } from '../../shared/awake.ts';
 
 type S = Settings['size'];
 export interface Wish { change: Partial<Settings>; say: string }
@@ -37,6 +38,10 @@ export function wish(text: string, s: Settings): Wish | null {
   if (/^(?:stay|walk|move|use|remain|only|climb|walk only|stay only)(?: only)? ?(?:at|on|along)? ?(?:the )?(?:bottom|floor) and (?:the )?(?:(?:two )?sides?|walls)(?: only)?$|^(?:stay off|don't (?:go|walk|climb) (?:on|to|up to)|no) the (?:top|ceiling)$/.test(t)) return { change: { roam: 'sides' }, say: 'Okay! The bottom and both sides are mine.' };
   const ai = /^(?:please )?(?:(?:turn|switch) (?:the )?ai (?:on|off)|(?:turn|switch) (?:on|off) (?:the )?ai|(?:use|stop using) (?:the )?ai(?: for everything| always)?|ai (?:on|off))(?: please)?$/.test(t); if (ai) { const on = !/\b(?:off|stop)\b/.test(t); return { change: { aiFirst: on }, say: on ? 'AI is on. I’ll use it for every open question.' : 'AI is off. I’ll only use it when I need it.' }; }
   if (/^(?:use|walk on|climb|explore) (?:all (?:the )?(?:four )?sides|the whole screen|everywhere)(?: of the screen)?$|^(?:you can|you may) climb(?: again)?$/.test(t)) return { change: { roam: 'all' }, say: 'Yay! All four sides are mine.' };
+  const it = '(?:(?:my|the|this) )?(?:screen|computer|laptop|pc|system|display)';
+  const why = '(?: (?:for|while|until|till|so|because|tonight|overnight)\\b.*)?'; // It stays on until it is told otherwise, and says so.
+  if (new RegExp(`^(?:don't|do not|never|stop) (?:let(?:ting)? )?${it} (?:go(?:ing)? to |from (?:going to )?|fall(?:ing)? a)?sleep(?:ing)?${why}$|^(?:keep|leave) ${it} (?:awake|on|active)${why}$|^(?:turn|switch) on (?:no sleep|keep awake)(?: mode)?$|^(?:no sleep|keep awake)(?: mode)?(?: on)?$`).test(t)) { const awakeUntil = untilIn(t); if (awakeUntil) return { change: { keepAwake: true, awakeUntil }, say: `Okay, no sleep until ${clock(awakeUntil)}. After that the screen can sleep again.` }; return { change: { keepAwake: true, awakeUntil: 0 }, say: 'Okay, no sleep. The screen and computer stay awake until you say “the screen can sleep”. Closing the lid still puts it to sleep.' }; }
+  if (new RegExp(`^(?:let )?${it} (?:can |may )?(?:go to )?sleep(?: again)?$|^(?:you can )?let ${it} (?:go to )?sleep(?: again)?$|^(?:turn|switch) off (?:no sleep|keep awake)(?: mode)?$|^(?:no sleep|keep awake)(?: mode)? off$`).test(t)) return { change: { keepAwake: false, awakeUntil: 0 }, say: 'Okay, the screen can sleep again.' };
   const save = /^(?:(turn|switch) (on|off) )?(?:the )?(?:battery|power) sav(?:er|ing)(?: mode)?(?: (on|off|auto(?:matic)?))?$|^(?:save|use less) (?:battery|power|energy)$/.exec(t); if (save) { const off = save[2] === 'off' || save[3] === 'off', auto = save[3]?.startsWith('auto'); return { change: { saver: off ? 'off' : auto ? 'auto' : 'on' }, say: off ? 'Okay, full energy, also on battery.' : auto ? 'Okay, I save energy whenever you are on battery.' : 'Okay, I’ll move less and save your battery.' }; }
   const dressed = clothes(t, s); if (dressed) return dressed;
   if (/^(?:be|get|go|act|become|make yourself)(?: (?:a (?:bit|little)|more|very|super|really|so|fully))* (?:hyper(?:active|activity)?|crazy|wild|energetic|super active)$|^(?:hyper(?:active)?|zoomies) mode(?: on)?$/.test(t)) return { change: { activity: 'hyper', quiet: false }, say: 'Zoooom! I can’t sit still!' };

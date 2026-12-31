@@ -12,6 +12,8 @@ export interface Parts { settings: () => Settings; key: () => Promise<string | n
 
 export class ModelRouter {
   private parts: Parts;
+  /** What went wrong with each model the last time. Whether a model is chosen says nothing about whether it answers. */
+  private failing = new Map<string, string>();
   constructor(parts: Parts) { this.parts = parts; }
 
   /** Whether this kind of private text may be included in a request right now. */
@@ -36,7 +38,8 @@ export class ModelRouter {
   async chat(request: ChatRequest & { uses?: Private[]; where?: Where }, onText: (t: string) => void = () => {}): Promise<string> {
     for (const kind of request.uses ?? []) if (!this.allows(kind, request.where)) throw new ModelError('privacy', kind === 'document' ? 'Your documents stay on this laptop. Allow sharing in Settings to use them online.' : 'Your memories stay on this laptop.');
     const { uses: _uses, where, ...plain } = request;
-    return (await this.provider(where)).chat(plain, onText);
+    const provider = await this.provider(where), { label } = await this.status(where), key = `${provider.id} ${label}`;
+    try { const reply = await provider.chat(plain, onText); this.failing.delete(key); return reply; } catch (error) { if (error instanceof ModelError && !['cancelled', 'privacy', 'bad-reply'].includes(error.kind) && !plain.signal?.aborted) this.failing.set(key, error.message); throw error; }
   }
 
   /** Every model that can answer now and may see this, the chosen place first. Online is only a second choice when Settings allows it. */
@@ -51,7 +54,7 @@ export class ModelRouter {
     const local = provider === 'builtin' ? this.parts.modelPath(s.localModel) : null;
     const label = provider === 'online' ? s.onlineModel || 'Online' : provider === 'ollama' ? s.ollamaModel || 'Ollama' : provider === 'server' ? s.serverModel || 'My model' : local?.label ?? 'Built-in AI';
     const basic = provider === 'builtin' ? Boolean(local?.basic) : tiny(provider === 'ollama' ? s.ollamaModel : provider === 'server' ? s.serverModel : s.onlineModel);
-    try { await this.provider(where); return { ok: true, provider, label, basic }; } catch (error) {
+    try { const p = await this.provider(where), trouble = this.failing.get(`${p.id} ${label}`); return { ok: true, provider, label, basic, ...(trouble ? { trouble } : {}) }; } catch (error) {
       const e = error as ModelError;
       return { ok: false, provider, label, basic, problem: e.message, fix: e.kind === 'key' ? 'connect' : provider === 'builtin' ? 'download' : 'settings' };
     }

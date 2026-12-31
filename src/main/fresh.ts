@@ -13,10 +13,12 @@ function newest(path: string): number {
   const s = statSync(path, { throwIfNoEntry: false }); if (!s) return 0; if (!s.isDirectory()) return s.mtimeMs;
   return Math.max(s.mtimeMs, ...readdirSync(path).map((n) => newest(join(path, n))));
 }
+/** When the code was last built, 0 when it never was. */
+export const builtAt = (root: string): number => statSync(join(root, 'out', 'main', 'index.js'), { throwIfNoEntry: false })?.mtimeMs ?? 0;
 /** Whether the code changed after it was last built. Also when the last build was interrupted half-way. */
 export function outdated(root: string): boolean {
   if (!existsSync(join(root, 'src'))) return false; if (existsSync(kept(root))) return true;
-  const built = statSync(join(root, 'out', 'main', 'index.js'), { throwIfNoEntry: false })?.mtimeMs ?? 0;
+  const built = builtAt(root);
   return ['src', 'electron.vite.config.mts', 'package.json'].some((p) => newest(join(root, p)) > built);
 }
 /** The same build as `npm start`. Electron runs it, so it also works when Node is not found, for example at sign-in. */

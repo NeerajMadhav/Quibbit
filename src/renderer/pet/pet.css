@@ -22,12 +22,15 @@ canvas:active { cursor: grabbing; }
 #bubble p { margin: 0; flex: 0 1 auto; min-height: 20px; overflow-y: auto; overflow-wrap: anywhere; overscroll-behavior: contain; white-space: pre-line; } #bubble .row { flex: none; }
 #bubble p::-webkit-scrollbar { width: 8px; } #bubble p::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; } #bubble p::-webkit-scrollbar-thumb:hover { background: var(--kelp); } #bubble p.more { padding-right: 8px; }
 #bubble .time { color: var(--coral); font-weight: 600; font-size: 13px; }
+#bubble .why { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--line); color: var(--soft); font-size: 13px; }
 #bubble .title { font-size: 16px; font-weight: 650; }
 .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
 #timer { align-items: center; font-size: 14px; } #timer strong { min-width: 58px; text-align: center; font-variant-numeric: tabular-nums; } #timer .small { padding: 6px 10px; } #timer small { color: var(--soft); }
 #tools, #compose, #timer { display: flex; gap: 6px; padding: 5px; background: var(--card); border: 2px solid var(--edge); border-radius: 14px; }
 #compose { width: 320px; }
 input { flex: 1; min-width: 0; font: inherit; font-size: 14px; color: inherit; padding: 6px 9px; border: 1.5px solid var(--soft); border-radius: 8px; background: var(--field); user-select: text; }
+#waves { padding: 5px 12px; background: var(--card); border: 2px solid var(--edge); border-radius: 14px; pointer-events: none; }
+.waves { display: flex; align-items: center; justify-content: center; gap: 2px; height: 32px; } .waves i { width: 3px; height: 100%; border-radius: 2px; background: var(--soft); opacity: 0.55; transform: scaleY(0.1); } .waves.voice i { background: var(--coral); opacity: 1; }
 button { font: inherit; font-weight: 600; font-size: 13px; line-height: 1.3; padding: 6px 12px; border-radius: 8px; border: 1.5px solid var(--kelp); background: var(--card); color: var(--kelp); cursor: pointer; white-space: nowrap; }
 button.main { background: var(--kelp); color: var(--onkelp); } button.stop { background: var(--coral); border-color: var(--coral); color: light-dark(#fff, #2a0d05); }
 button:hover { background: var(--tint); } button.main:hover { background: color-mix(in srgb, var(--kelp) 85%, var(--ink)); } button.stop:hover { background: color-mix(in srgb, var(--coral) 85%, var(--ink)); }

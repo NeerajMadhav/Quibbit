@@ -38,7 +38,7 @@ Tap it and it answers, more strongly each time. Stroke it, carry it, throw it, a
 
 ![Every pose](docs/images/moods.png)
 
-Choose one of **six looks** in Settings: Winter, Spring, Summer, Rainy, Autumn or Celebration. Each has 25 things of its own: hats, scarves, glasses, weather, and toys such as a kite, a snowman or a cup of tea. You choose which ones it uses, or let the look follow the season every year. The normal look is the default.
+Choose one of **six looks** in Settings: Winter, Spring, Summer, Rainy, Autumn or Celebration. Each has 40 things of its own: hats, scarves, glasses, weather, and toys such as a kite, a snowman or a cup of tea. You choose which ones it uses, or let the look follow the season every year. The normal look is the default.
 
 ![The six looks](docs/images/looks.png)
 
@@ -108,7 +108,7 @@ Ask for a day, week or month. You get a short spoken summary and a page with pra
 ```mermaid
 flowchart TD
   A[You talk or type] --> B{Voice?}
-  B -- yes --> C[Whisper writes down what you said, on your laptop]
+  B -- yes --> C[TinyASR writes down what you said, on your laptop]
   C --> D{Clear enough?}
   D -- no --> E[It asks you to say it again]
   B -- no --> F
@@ -156,7 +156,7 @@ On one Windows laptop (Core Ultra 7 255H, 16 GB, battery saver on, `qwen2.5:0.5b
 ## Limits
 
 - It understands spoken English only, and does not score pronunciation.
-- It cannot see when another app is full screen or presenting. Say "I'm in a meeting" first.
+- Only on Windows can it see when another app is full screen or uses the microphone. Elsewhere, say "I'm in a meeting" first.
 - On a very small model, open conversation is simple and facts can be wrong.
 - Recall finds words, not meanings. Ask with a word you used.
 - It is a companion, not a doctor, therapist or teacher.
