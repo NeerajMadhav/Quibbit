@@ -7,7 +7,7 @@ import { builtAt, outdated, refresh } from './fresh.ts';
 import { handlers, listen, type Shell } from './handlers.ts';
 import { Keys } from './keys.ts';
 import { log, openLog } from './log.ts';
-import { OPEN, prepare } from './platform.ts';
+import { front, isMac, OPEN, openedByHand, prepare, trayIcon } from './platform.ts';
 import { registerScheme, serveFiles, Windows } from './windows.ts';
 
 import { AWAKE, clock } from '../shared/awake.ts';
@@ -49,9 +49,9 @@ async function start(): Promise<void> {
   let core!: Core;
   const openPanel = (page: Page) => {
     if (page === 'chat') core?.getReady();
-    if (windows.panel) { if (windows.panel.isMinimized()) windows.panel.restore(); windows.panel.show(); windows.panel.focus(); windows.emit('panel.page', page); return; }
-    const win = windows.create('panel', { ...fitting(), minWidth: 340, minHeight: 460, title: core.settings.petName, autoHideMenuBar: true, icon: icon(), backgroundColor: palette(core.settings.color).bg[nativeTheme.shouldUseDarkColors ? 1 : 0] }); win.setMenu(null);
-    win.once('ready-to-show', () => { win.show(); windows.emit('panel.page', page); });
+    if (windows.panel) { if (windows.panel.isMinimized()) windows.panel.restore(); front(windows.panel); windows.emit('panel.page', page); return; }
+    const win = windows.create('panel', { ...fitting(), minWidth: 340, minHeight: 460, title: core.settings.petName, autoHideMenuBar: true, icon: icon(), backgroundColor: palette(core.settings.color).bg[nativeTheme.shouldUseDarkColors ? 1 : 0] }); if (!isMac) win.setMenu(null); // On a Mac the menu is not in the window, and copy and paste need it.
+    win.once('ready-to-show', () => { front(win); windows.emit('panel.page', page); });
     // Closing the window keeps the otter, because reminders ring only while it runs. Who wants something else chooses it in Settings.
     win.on('close', (e) => {
       if (leaving || !fromDesktop || !core.settings.onboarded || core.settings.closing === 'keep') { fromDesktop = false; return; }
@@ -67,7 +67,7 @@ async function start(): Promise<void> {
   /** Shows the otter and its buttons, without opening a window. */
   const greet = () => { if (!core.settings.onboarded) return openPanel('chat'); core.pet.show(); core.pet.react('wave', 2.5); core.pet.attend(); core.getReady(); core.pet.say(one(['I’m right here!', 'Reporting for duty!', 'You rang?', 'Here I am! What’s up?', 'Splash! Hello.', 'Ready when you are.']), [], 4); };
   /** Brings the window up on the page it was left on. Pressed again while it is in front, it goes out of the way. */
-  const summon = () => { const p = windows.panel; if (!p) return openPanel('chat'); if (p.isFocused()) { p.minimize(); return; } if (p.isMinimized()) p.restore(); p.show(); p.focus(); core.getReady(); };
+  const summon = () => { const p = windows.panel; if (!p) return openPanel('chat'); if (p.isFocused()) { p.minimize(); return; } if (p.isMinimized()) p.restore(); front(p); core.getReady(); };
   const fixIt = () => void core.fixCopied().catch((e: unknown) => { log('warn', 'fix-copied', { message: (e as Error).message }); core.pet.say(readable(e)); });
   const keys = new Keys(globalShortcut, { openKeys: summon, talkKeys: talk, fixKeys: fixIt }), hint = (k: string) => (k ? { accelerator: k, registerAccelerator: false } : {});
   /** The programs that run now, the likeliest first. Looking takes a second or two. */
@@ -85,7 +85,7 @@ async function start(): Promise<void> {
   listen(windows, handlers(core, windows, { openPanel, /* Electron gives back a window here, which cannot be sent to a page. */ menu: () => void menu().popup(), talk, keys, restart: () => { quitting = true; app.relaunch(); app.exit(0); } }));
 
   core.pet.open(); core.begin();
-  try { tray = new Tray(icon().resize({ width: 32, height: 32 })); tray.setToolTip('Quibbit'); tray.on('click', greet); tray.on('right-click', () => tray?.popUpContextMenu(menu())); if (process.platform === 'linux') tray.setContextMenu(menu()); } catch (error) { log('warn', 'no-tray', { message: (error as Error).message }); }
+  try { tray = new Tray(trayIcon(icon())); tray.setToolTip('Quibbit'); tray.on('click', greet); tray.on('right-click', () => tray?.popUpContextMenu(menu())); if (process.platform === 'linux') tray.setContextMenu(menu()); } catch (error) { log('warn', 'no-tray', { message: (error as Error).message }); }
   keys.begin(core.settings);
   if (!core.settings.onboarded) openPanel('chat');
   const stale = () => core.chat.say('There is newer code, but it has a mistake, so I kept the last version that works. The log says what is wrong.', null, false); if (failed) stale();
@@ -98,11 +98,11 @@ async function start(): Promise<void> {
   screen.on('display-added', backSoon); screen.on('display-removed', backSoon); app.on('child-process-gone', (_e, d) => { if (d.type === 'GPU' && d.reason !== 'clean-exit') { log('warn', 'graphics-gone', { reason: d.reason }); backSoon(); } });
   // Signing in starts many programs at once, and one of them may cover it or hold its keys for a moment.
   backSoon();
-  const fromShortcut = (args: string[]) => args.includes(OPEN); if (fromShortcut(process.argv)) { fromDesktop = true; openPanel('chat'); }
+  const fromShortcut = (args: string[]) => args.includes(OPEN); if (fromShortcut(process.argv) || openedByHand()) { fromDesktop = true; openPanel('chat'); }
   let renewing = false;
   /** The shortcut was tapped while an older version is running: it makes way for the new one, but never in the middle of a talk. */
   const makeWay = async () => { if (renewing || core.voice.state !== 'off') return; const changed = changedCode(); if (!changed && !newerBuild()) return; renewing = true; core.pet.say('I have an update! Back in a few seconds.', [], 8); const problem = changed ? await refresh(app.getAppPath()) : null; log(problem ? 'error' : 'info', problem ? 'build-failed' : changed ? 'built' : 'newer-build', problem ? { message: problem } : {}); renewing = false; if (problem) return stale(); quitting = true; core.close(); again(); app.exit(0); };
-  app.on('second-instance', (_e, args) => { greet(); if (fromShortcut(args)) void makeWay(); if (fromShortcut(args)) { fromDesktop = true; openPanel('chat'); } }); app.on('before-quit', () => { leaving = true; }); app.on('activate', greet);
+  app.on('second-instance', (_e, args) => { greet(); if (fromShortcut(args)) void makeWay(); if (fromShortcut(args)) { fromDesktop = true; openPanel('chat'); } }); app.on('before-quit', () => { leaving = true; }); app.on('activate', () => { greet(); if (isMac) { fromDesktop = true; openPanel('chat'); } });
   app.on('will-quit', () => { globalShortcut.unregisterAll(); close(); });
 }
 

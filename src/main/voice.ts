@@ -28,7 +28,7 @@ const SILENT_ALONG = 15 * 60_000;
 export class VoiceService {
   state: VoiceState = 'off'; target: VoiceTarget = 'chat'; private turn = 0; private speaking = ''; private playing = false; private queued = false; private userTalking = false; private silent: ReturnType<typeof setTimeout> | null = null; private bargeIn: ReturnType<typeof setTimeout> | null = null; private stamp = { end: 0, sent: 0 }; private timing: TurnTiming = { listen: 0, transcribe: 0, firstWord: 0, firstSound: 0 };
   readonly timings: TurnTiming[] = []; private listener: Helper; private speaker: Helper;
-  private o: { models: string; settings: () => Settings; emit: Emit; heard: (text: string, timing: SpeechTiming, target: VoiceTarget) => void; interrupted: () => void; /** It heard a voice but not the words. `times` counts misses in a row. */ unclear: (times: number) => void; /** Listening along has begun or ended. */ along: (on: boolean) => void; /** Someone is in a call, so nothing is said aloud. */ hushed?: () => boolean; /** They stopped for a moment in a longer story and will go on. */ paused?: (seconds: number) => void };
+  private o: { models: string; settings: () => Settings; emit: Emit; heard: (text: string, timing: SpeechTiming, target: VoiceTarget) => void; interrupted: () => void; /** It heard a voice but not the words. `times` counts misses in a row. */ unclear: (times: number) => void; /** Listening along has begun or ended. */ along: (on: boolean) => void; /** Asks the system for the microphone, where it wants to be asked. */ allowed?: (() => Promise<boolean>) | undefined; /** Someone is in a call, so nothing is said aloud. */ hushed?: () => boolean; /** They stopped for a moment in a longer story and will go on. */ paused?: (seconds: number) => void };
   private misses = 0; private resting: ReturnType<typeof setTimeout> | null = null;
   constructor(o: VoiceService['o']) {
     this.o = o;
@@ -42,6 +42,7 @@ export class VoiceService {
   rest(): void { if (this.o.settings().alwaysReady) return; if (this.state !== 'off' || this.playing || this.queued) return this.restLater(); this.listener.stop(); this.speaker.stop(); }
 
   async start(target: VoiceTarget): Promise<void> {
+    if (this.o.allowed && !(await this.o.allowed())) { log('warn', 'microphone-refused'); this.o.emit('voice.problem', 'I need your microphone for that. Allow me in System Settings, under Privacy & Security, Microphone. Then close me and open me again.'); return; }
     if (this.state !== 'off' && (target === 'along' || this.target === 'along')) this.halt();
     this.target = target; this.misses = 0; const along = target === 'along'; this.restLater(); if (this.state !== 'off') { this.hush(); }
     if (!along && this.o.settings().speakReplies && !this.plain) void this.speaker.start().catch(() => {}); // Ready before the first reply is.

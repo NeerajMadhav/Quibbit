@@ -25,7 +25,7 @@ You do this once. It takes about 10 minutes, mostly downloading.
 
 **What you need:** about 2 GB of free disk space, 8 GB of memory (16 GB is comfortable), and internet for the setup. No key, account or settings file is needed.
 
-The steps are the same on Windows, Mac and Linux. Type each line in a terminal, press Enter, and wait until it is finished before the next one. On a Mac the terminal is the app called Terminal. Only Windows was tested so far.
+The steps are the same on Windows, Mac and Linux. Type each line in a terminal, press Enter, and wait until it is finished before the next one. On a Mac the terminal is the app called Terminal; read [On a Mac](#on-a-mac) as well. Only Windows was tested on a real computer so far.
 
 **Step 1. Install Node.js.** Get version 24 or newer from [nodejs.org](https://nodejs.org) and install it with the standard choices. Then open a new terminal and check it. The number must be 24 or higher.
 
@@ -69,9 +69,34 @@ The otter appears at the bottom of your screen, a short welcome page opens, and 
 
 If you have an installer from a Releases page instead, open it and skip all of the above.
 
+### On a Mac
+
+Do steps 1 to 6 first. Then make Quibbit a real Mac app. Only as an app can it put its shortcut on the desktop and start by itself when you sign in.
+
+**1. Build it.** This takes a few minutes, and makes a file for the kind of Mac you are on (Apple chip or Intel).
+
+```powershell
+npm run package
+```
+
+**2. Install it.** Quit the otter that runs now. Open the `.dmg` file in the `release` folder, and drag Quibbit into **Applications**. Start it from there, not from the `.dmg`.
+
+**3. If the Mac does not want to open it,** because it has no paid Apple certificate: open System Settings, Privacy & Security, scroll down to Security, and choose **Open Anyway**. The button is there for about an hour after you tried. Do this only for a Quibbit that you built yourself or got from its GitHub page.
+
+**4. Allow what it asks for:** the microphone, so you can talk to it; notifications, for reminders; and the Desktop folder, for its shortcut. If you said no to the microphone, turn it on in System Settings, Privacy & Security, Microphone, then close and open Quibbit.
+
+What is different on a Mac:
+
+- Quibbit has no icon in the Dock. You find it by the otter, by its small icon in the menu bar at the top, or by opening the app again.
+- Use `Cmd` where this guide says `Ctrl`, and `Option` where it says `Alt`. `Cmd+Shift+N` is also a new folder in Finder, so choose other keys if you use that.
+- It cannot see other windows. So it does not climb them, and does not notice a call or a full-screen film. The otter stays out of full-screen apps anyway.
+- "Listen along" hears the room, not the Mac itself. Turn the speakers up a little.
+- Newer Macs may show the otter when you share your screen. Hide it first if that matters.
+- New code is not picked up by the installed app. Build and install it again.
+
 ### Always there, day and night
 
-Quibbit runs all the time, and starts by itself when you sign in. It rests only while the computer is asleep, locked or off, and is back when you unlock it. You can always reach it by the otter, the ball, `Ctrl+Shift+N`, the desktop shortcut, or its icon near the clock.
+Quibbit runs all the time, and starts by itself when you sign in. It rests only while the computer is asleep, locked or off, and is back when you unlock it. You can always reach it by the otter, the ball, `Ctrl+Shift+N`, the desktop shortcut, or its icon near the clock (on a Mac, in the menu bar).
 
 ### Start, close and restart it later
 
@@ -436,7 +461,7 @@ How the code is organised, and how to add things, is in [docs/architecture.md](d
 | What you see | What to do |
 |---|---|
 | The ball is in the way, or far off | Drag it somewhere else, or throw it. The ball always stays on top, so you can take it even from under a sleeping otter. Hold it near a sleeping otter and it wakes up to play. If the otter keeps running after it, set "How active" to Calm in Settings. You can also tap the otter and press Talk |
-| The ball does not turn red | Allow the microphone in your system's privacy settings, then pick it under Settings, Voice |
+| The ball does not turn red | Allow the microphone in your system's privacy settings (on a Mac, then close and open Quibbit), then pick it under Settings, Voice |
 | "I didn't catch that" again and again | Turn off a loud fan, TV or music, because noise is what it mishears most. Check under Settings, Voice that the right microphone is chosen; a headset is best. Soft and fast speech are fine. It understands spoken English only |
 | It writes but does not speak | Turn on "Speak replies" and turn off Quiet mode |
 | It is silent during a call | It hears that another program uses the microphone. Turn off "Quiet during calls" under Settings, Otter, if you want its voice |
@@ -445,7 +470,7 @@ How the code is organised, and how to add things, is in [docs/architecture.md](d
 | Answers start slowly | Choose "Computer's voice", plug in the charger, or turn on "Always ready to talk" |
 | "AI not ready" | Choose or download a model in Settings |
 | It says wrong things | Use a bigger local model or an online one |
-| The otter is gone | Click its icon near the clock, or start Quibbit again. Starting twice only brings it back |
+| The otter is gone | Click its icon near the clock (on a Mac, in the menu bar at the top), or start Quibbit again. Starting twice only brings it back |
 | It is in the way | Drag it elsewhere, or say "I'm in a meeting" |
 | `npm` or `node` is not recognised | Install Node.js (part 1, step 1), then open a new terminal |
 | PowerShell says running scripts is disabled | Type `npm.cmd` instead of `npm`, for example `npm.cmd start` |

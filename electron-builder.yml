@@ -38,9 +38,13 @@ electronFuses: { runAsNode: false, enableNodeOptionsEnvironmentVariable: false, 
 win: { target: [{ target: nsis, arch: [x64] }] }
 nsis: { oneClick: true, perMachine: false, deleteAppDataOnUninstall: false }
 mac:
+  # One file for each kind of Mac: the native parts are only installed for the Mac that builds it.
   target: [dmg]
+  # Signed without a certificate. Changing the switches above breaks Electron's own signature, and a Mac with an Apple chip refuses a program without one.
+  # Opening it still needs "Open Anyway" once. With a paid Apple certificate, remove this line.
+  identity: '-'
   category: public.app-category.education
-  extendInfo: { NSMicrophoneUsageDescription: 'Quibbit listens only while you are talking to it.', LSUIElement: true }
+  extendInfo: { NSMicrophoneUsageDescription: 'Quibbit listens only while you are talking to it.', NSDesktopFolderUsageDescription: 'Quibbit puts its shortcut on your desktop. You can switch that off in Settings.', LSUIElement: true }
   entitlements: resources/entitlements.mac.plist
   entitlementsInherit: resources/entitlements.mac.plist
 # Wayland does not let an app place its own window, so Linux uses XWayland.

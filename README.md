@@ -61,7 +61,7 @@ There is no public release yet. Once there is, download the file for your system
 | System | Status |
 |---|---|
 | Windows 10 and 11 (64-bit) | Developed and tested here |
-| macOS 13 or newer | Built for it, not yet tested on a real Mac |
+| macOS 13 or newer, Apple chip or Intel | Built for it, not yet tested on a real Mac. See [On a Mac](GUIDE.md#on-a-mac) |
 | Linux | Built for it, not yet tested on a real desktop. The otter needs X11 or XWayland |
 
 8 GB of memory is enough for the smallest models, 16 GB is comfortable.

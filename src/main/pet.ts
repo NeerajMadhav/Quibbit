@@ -9,7 +9,7 @@ import { Ball, BESIDE, CLEAR, REACH, type Room } from '../features/pet/ball.ts';
 import type { Bubble, BubbleButton, PetMood, Reminder, Settings, Side, VoiceState } from '../shared/types.ts';
 import { ABOVE_HEAD, BALL, EASY_CLICK, SIZE } from '../shared/body.ts';
 import { chosen, clothes, lookNow, thing } from '../shared/looks.ts';
-import { clickThrough, float, reducedMotion, shape, typing } from './platform.ts';
+import { aside, clickThrough, float, reducedMotion, shape, typing } from './platform.ts';
 import type { Windows } from './windows.ts';
 import { Hands } from '../features/pet/typing.ts';
 
@@ -55,10 +55,10 @@ export class Pet {
   private get sprite(): number { return SIZE * SCALE[this.settings().size]; }
   open(): void {
     if (!this.opened) { const area = screen.getPrimaryDisplay().workArea; this.behaviour.x = area.x + area.width * 0.78; this.behaviour.y = area.y + area.height; }
-    const win = (this.win = this.windows.create('pet', { width: WIDTH, height: Math.round(this.sprite) + ABOVE, transparent: true, frame: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, focusable: false, hasShadow: false, title: 'Quibbit', backgroundColor: '#00000000' }));
+    const win = (this.win = this.windows.create('pet', { ...aside, width: WIDTH, height: Math.round(this.sprite) + ABOVE, transparent: true, frame: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, focusable: false, hasShadow: false, title: 'Quibbit', backgroundColor: '#00000000' }));
     // The ball is a window of its own, so it can stay where it is while the otter goes elsewhere. It opens later, so it lies in front.
     this.ball.scale = SCALE[this.settings().size]; if (!this.opened) { this.ball.x = this.behaviour.x + this.reach; this.ball.y = this.behaviour.y; }
-    const toy = (this.toy = this.windows.create('ball', { width: this.grip, height: this.grip, transparent: true, frame: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, focusable: false, hasShadow: false, title: 'Microphone', backgroundColor: '#00000000' })); float(toy);
+    const toy = (this.toy = this.windows.create('ball', { ...aside, width: this.grip, height: this.grip, transparent: true, frame: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, focusable: false, hasShadow: false, title: 'Microphone', backgroundColor: '#00000000' })); float(toy);
     toy.once('ready-to-show', () => { if (!this.hiddenByUser) { toy.showInactive(); this.order(); } });
     this.protect(); float(win); clickThrough(win, true); this.place(); win.once('ready-to-show', () => { if (!this.hiddenByUser) { win.showInactive(); this.order(); } });
     win.on('blur', () => { if (this.composing) this.compose(false); });

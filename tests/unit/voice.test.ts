@@ -15,6 +15,11 @@ const played = () => events.filter(([n]) => n === 'audio.play').length;
 beforeEach(async () => { vi.useFakeTimers({ now: 1e12 }); helpers.length = 0; events = []; along.length = 0; interrupted = 0; voice = new VoiceService({ models: '', settings: () => ({ ...defaultSettings, speakReplies: true, quiet: false }), emit: (n, d) => { events.push([n, d]); }, heard: () => {}, interrupted: () => { interrupted++; }, unclear: () => {}, along: (on) => { along.push(on); } }); const starting = voice.start('chat'); await vi.advanceTimersByTimeAsync(50); expect(voice.state).toBe('off'); voice.audio(new Float32Array(1600)); await starting; expect(voice.state).toBe('listening'); speech(true); vi.advanceTimersByTime(1500); speech(false); vi.advanceTimersByTime(700); turn('Tell me a story'); voice.say('Once there was an otter.', false); await vi.advanceTimersByTimeAsync(0); });
 afterEach(() => { voice.shutdown(); vi.useRealTimers(); });
 
+it('says what to do when the system refuses the microphone, and does not open it', async () => {
+  const said: [string, unknown][] = [], v = new VoiceService({ models: '', settings: () => ({ ...defaultSettings }), emit: (n, d) => { said.push([n, d]); }, heard: () => {}, interrupted: () => {}, unclear: () => {}, along: () => {}, allowed: async () => false });
+  await v.start('chat'); expect(said).toEqual([['voice.problem', expect.stringContaining('System Settings')]]); expect(v.state).toBe('off'); v.shutdown();
+});
+
 const along: boolean[] = [];
 it('listens along without answering, keeps the last words, and is back to normal afterwards', async () => {
   const go = voice.start('along'); await vi.advanceTimersByTimeAsync(50); voice.audio(new Float32Array(1600)); await go; expect([voice.state, voice.target]).toEqual(['listening', 'along']); expect(events.filter(([n]) => n === 'audio.capture').at(-1)![1]).toMatchObject({ on: true, system: true });

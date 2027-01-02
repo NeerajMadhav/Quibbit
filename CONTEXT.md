@@ -106,7 +106,7 @@ npm start
 
 **Environment variables, all optional:** `OLLAMA_MODELS`, `XDG_CONFIG_HOME` (Linux), and for tests `QUIBBIT_APP`, `QUIBBIT_EXE`, `SHOTS` (folder for pictures).
 
-**Checks on GitHub:** `.github/workflows/ci.yml` runs types, unit tests, a build and a few app tests on all three systems. Installers are built only when started by hand.
+**Checks on GitHub:** `.github/workflows/ci.yml` runs types, unit tests, a build and a few app tests on Windows, Linux, and Macs with an Apple and an Intel chip. Installers are built only when started by hand.
 
 ## 5. How the app is built
 
@@ -396,6 +396,7 @@ More recipes are at the end of [docs/architecture.md](docs/architecture.md). Aft
 - **Whisper loses the end of fast speech** without silence after it (`TAIL` in `speech/worker.ts`).
 - **CSS class names are shared by all pages.** A second `.path` squashed the learning paths. Search `panel.css` before you pick a name.
 - **Test copies must not see real windows**, or they behave by chance. Hence `--see-windows`.
+- **A Mac is different in many small ways**, all in `platform.ts`. The windows are of type `panel`, or a click on the otter takes the keyboard from the program in front. `skipTransformProcessType` keeps the Dock icon away. Nearly nothing counts as free memory, so use `freeMemory()` from `health.ts`, never `freemem()`. The app must be signed, if only with `identity: '-'`, because the switches in `electronFuses` break Electron's own signature. `tests/unit/mac.test.ts` runs these parts on every system.
 - **Wayland** does not let an app place its window, so Linux runs through X11.
 
 ## 18. Limits and open ideas

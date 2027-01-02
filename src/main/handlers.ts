@@ -1,7 +1,7 @@
 /** Answers every call a window can make. Input is checked against the contract before a handler runs. */
 import { app, clipboard, dialog, ipcMain, shell } from 'electron';
 import { statSync, copyFileSync, rmSync, writeFileSync } from 'node:fs';
-import { cpus, freemem, release, totalmem } from 'node:os';
+import { cpus, release, totalmem } from 'node:os';
 import { basename, extname, join } from 'node:path';
 import { calls, defaultSettings, type CallInput, type CallName, type CallResult, type Events } from '../shared/contract.ts';
 import { isModelFile } from '../ai/local-models.ts';
@@ -16,7 +16,7 @@ import { readable } from '../shared/errors.ts';
 import { Limits } from './limits.ts';
 import type { Keys } from './keys.ts';
 import { log, logFolder, recentProblems, redact } from './log.ts';
-import { microphoneAllowed } from './platform.ts';
+import { freeMemory } from './health.ts';
 import type { Core } from './core.ts';
 import type { Windows } from './windows.ts';
 
@@ -97,7 +97,7 @@ export function handlers(core: Core, windows: Windows, shellActions: Shell): Han
     },
     'engine.setKey': async ({ key }) => { await core.vault.set(key); if (!core.settings.onlineModel) core.update({ onlineModel: await pickFree().catch(() => '') }); }, 'engine.disconnect': () => { core.vault.clear(); core.update({ mode: 'local' }); },
     'engine.download': ({ id }) => { if (core.downloads.busy) throw new Error('A download is already running.'); void core.downloads.fetch(id).catch((e: unknown) => emit('engine.download', { id, received: 0, total: 0, state: 'failed', error: readable(e) })); }, 'engine.pauseDownload': () => core.downloads.pause(),
-    'voice.start': async ({ target }) => { if (!(await microphoneAllowed())) throw new Error('Quibbit needs microphone permission. Allow it in System Settings, under Privacy.'); core.accepted('talk'); await core.voice.start(target); }, 'voice.finishTurn': () => core.voice.finishTurn(), 'voice.stop': () => { core.chat.stop(); core.voice.stop(); }, 'voice.state': () => ({ state: core.voice.state, target: core.voice.target }),
+    'voice.start': async ({ target }) => { core.accepted('talk'); await core.voice.start(target); }, 'voice.finishTurn': () => core.voice.finishTurn(), 'voice.stop': () => { core.chat.stop(); core.voice.stop(); }, 'voice.state': () => ({ state: core.voice.state, target: core.voice.target }),
     'voice.sample': ({ voice }) => { const s = core.settings; core.update({ voice }); core.voice.hush(); core.mayTalk(); if (s.quiet || !s.speakReplies) throw new Error('Turn on “Speak replies” and turn off quiet mode to hear me.'); core.voice.say(`Hi, I'm ${s.petName}! Shall we have a chat?`, true); },
     'audio.chunk': (pcm) => core.voice.audio(pcm), 'audio.played': ({ turn }) => core.voice.played(turn), 'audio.failed': ({ reason }) => { if (reason === 'no-computer-sound') { log('warn', 'computer-sound', { platform: process.platform }); emit('voice.problem', 'I can’t hear the computer itself here, only the room. Turn the speakers up a little, and I will hear it through the microphone.'); return; } log('warn', 'microphone', { reason }); core.voice.stop(); emit('voice.problem', /denied|NotAllowed/i.test(reason) ? 'I am not allowed to use the microphone. Turn it on in your system privacy settings, or type to me.' : "I can't find a working microphone. Plug one in or pick another in Settings. You can also type."); core.pet.say("I can't hear you yet. Check your microphone, or type to me."); },
     'pet.ready': () => core.pet.ready(), 'pet.show': ({ thing }) => { core.pet.showToy(thing); core.effect(thing); }, 'pet.act': ({ mood }) => { core.pet.show(); core.act(mood); }, 'pet.hover': ({ over }) => core.pet.hover(over), 'pet.drag': ({ phase }) => { if (phase === 'start') core.pet.drag('start'); else if (!core.pet.drag('end')) core.tapped(); }, 'ball.ready': () => core.pet.lookAgain(), 'ball.drag': ({ phase }) => { if (!core.pet.dragBall(phase) && phase === 'end') void core.microphone(); }, 'pet.stroke': () => core.stroked(), 'pet.compose': ({ on }) => { if (on) core.accepted('type'); core.pet.compose(on); }, 'pet.menu': () => shellActions.menu(),
@@ -129,7 +129,7 @@ export function handlers(core: Core, windows: Windows, shellActions: Shell): Han
       } finally { rmSync(safe, { force: true }); } },
     'data.backups': () => listBackups(core.folder), 'data.restore': async ({ name }) => { if (await confirm('Go back to this backup?', 'Your current data is saved as a backup first. Quibbit will restart.', 'Restore')) restore(join(core.folder, 'backups', name)); },
     'data.deleteAll': async () => { if (!(await confirm('Delete everything Quibbit knows?', 'This removes chats, notes, reminders, documents, progress, backups, logs and your online sign-in from this laptop. It cannot be undone. Downloaded AI models stay.', 'Delete everything'))) return; core.vault.clear(); core.close(); for (const n of ['quibbit.db', 'quibbit.db-wal', 'quibbit.db-shm', 'backups']) rmSync(join(core.folder, n), { recursive: true, force: true }); rmSync(logFolder(), { recursive: true, force: true }); shellActions.restart(); },
-    'diagnostics.get': async () => { const s = await core.router.status(), t = core.voice.timings.slice(-5); return redact([`Quibbit ${app.getVersion()} on ${process.platform} ${release()} (${process.arch})`, `Processor: ${cpus()[0]?.model.trim() ?? 'unknown'}, ${cpus().length} threads. Memory: ${(totalmem() / 1e9).toFixed(1)} GB, ${(freemem() / 1e9).toFixed(1)} GB free`, `AI: ${s.provider}, ${s.label}, ${s.ok ? 'ready' : 'not ready'}${core.builtin.graphics ? `, using ${core.builtin.graphics}` : ''}`, ...t.map((x) => `Voice reply: heard in ${x.transcribe} ms, first word ${x.firstWord} ms, first sound ${x.firstSound} ms`), 'Recent problems:', ...(recentProblems().length ? recentProblems() : ['none'])].join('\n')); },
+    'diagnostics.get': async () => { const s = await core.router.status(), t = core.voice.timings.slice(-5); return redact([`Quibbit ${app.getVersion()} on ${process.platform} ${release()} (${process.arch})`, `Processor: ${cpus()[0]?.model.trim() ?? 'unknown'}, ${cpus().length} threads. Memory: ${(totalmem() / 1e9).toFixed(1)} GB, ${(freeMemory() / 1e9).toFixed(1)} GB free`, `AI: ${s.provider}, ${s.label}, ${s.ok ? 'ready' : 'not ready'}${core.builtin.graphics ? `, using ${core.builtin.graphics}` : ''}`, ...t.map((x) => `Voice reply: heard in ${x.transcribe} ms, first word ${x.firstWord} ms, first sound ${x.firstSound} ms`), 'Recent problems:', ...(recentProblems().length ? recentProblems() : ['none'])].join('\n')); },
     'diagnostics.openLogs': async () => { await shell.openPath(logFolder()); }, 'app.checkUpdate': () => `You have version ${app.getVersion()}. Automatic checks start once Quibbit has a public release page.`,
   };
   /** Keeps a copy of today's data, so a wrong choice can be reversed. */

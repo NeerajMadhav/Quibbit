@@ -4,7 +4,7 @@ on: { push: { branches: [main, master] }, pull_request: {}, workflow_dispatch: {
 permissions: { contents: read }
 jobs:
   check:
-    strategy: { fail-fast: false, matrix: { os: [windows-latest, macos-latest, ubuntu-latest] } }
+    strategy: { fail-fast: false, matrix: { os: [windows-latest, macos-latest, macos-15-intel, ubuntu-latest] } }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -18,13 +18,16 @@ jobs:
       - run: npm run models
       - run: node scripts/make-test-speech.mts
       # These need no language model. Voice and AI replies are tested on a real laptop.
-      - run: npx playwright test app.spec -g "reminder|locked|resumes"
+      - run: npx playwright test app.spec -g "reminder|locked|resumes|every screen opens"
         if: runner.os != 'Linux'
-      - run: xvfb-run -a npx playwright test app.spec -g "reminder|locked|resumes"
+      - run: xvfb-run -a npx playwright test app.spec -g "reminder|locked|resumes|every screen opens"
         if: runner.os == 'Linux'
       - run: npx electron-builder
         if: github.event_name == 'workflow_dispatch'
         env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+      # A Mac refuses a program whose signature does not fit, so this must hold before anyone gets the file.
+      - run: codesign --verify --deep --strict --verbose=2 release/mac*/Quibbit.app
+        if: github.event_name == 'workflow_dispatch' && runner.os == 'macOS'
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch'
         with: { name: 'quibbit-${{ matrix.os }}', path: 'release/*.{exe,dmg,AppImage,deb}' }

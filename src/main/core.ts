@@ -1,6 +1,6 @@
 /** Builds the services once and connects them. This file wires; the rules live in src/features. */
 import { app, clipboard, nativeTheme, Notification, powerMonitor } from 'electron';
-import { freemem, totalmem } from 'node:os';
+import { totalmem } from 'node:os';
 import { join } from 'node:path';
 import { defaultSettings, settingsSchema } from '../shared/contract.ts';
 import type { BubbleButton, ChatMessage, FocusState, Settings, Job, SpeechTiming, StyleId, VoiceTarget, PetMood } from '../shared/types.ts';
@@ -47,8 +47,8 @@ import { awakeFor, clock, type AwakeChoice } from '../shared/awake.ts';
 import { fix, unfit } from '../features/writing/fix.ts';
 import { choices, hungriest, jobTitle, ran } from '../features/jobs/programs.ts';
 import { Jobs, running } from './jobs.ts';
-import { Health, roomNow } from './health.ts';
-import { desktopShortcut, speechModels, startAtLogin } from './platform.ts';
+import { freeMemory, Health, roomNow } from './health.ts';
+import { askMicrophone, desktopShortcut, isMac, speechModels, startAtLogin } from './platform.ts';
 import { Overheard } from '../features/conversation/overheard.ts';
 import type { Windows } from './windows.ts';
 
@@ -68,7 +68,7 @@ export class Core {
     this.router = new ModelRouter({ settings, key: () => this.vault.get(), builtin: (path) => this.builtin.provider(path), ollama: (m) => ollama(m, undefined, this.aiRest), server: (base, m) => server(base, m, this.aiRest), online: (s, key) => online({ base: s.onlineBaseUrl, model: s.onlineModel, key, noCollection: s.onlineNoCollection, onRequest: () => this.countRequest() }), modelPath: (id) => this.model(id) });
     this.downloads = new Downloader(join(this.folder, 'models'), (p) => { emit('engine.download', p); if (p.state === 'done') this.update({ localModel: p.id, mode: 'local', localEngine: 'builtin' }); });
     this.notes = new NoteService(this.db); this.memory = new MemoryService(this.db); this.history = new HistoryService(this.db); this.growth = new GrowthService(this.db); this.care = new CareService(this.history, { pace: (w) => (this.settings.useMemory ? this.growth.pace(w) : 1), answered: (w, yes) => { if (this.settings.useMemory) { this.growth.answered(w, yes); this.emit('data.changed', 'growth'); } } }); this.archive = new ArchiveService(this.db); this.habits = new HabitService(this.db); this.reports = new ReportService(this.db); this.diary = new DiaryService(this.db); this.insights = new InsightService(this.db); this.paths = new PathService(this.db, this.router); this.topics = new TopicService(this.db, this.router); this.answers = new AnswerCache(this.db); nativeTheme.themeSource = this.settings.theme; this.focus = new FocusService((s) => this.focusOver(s.kind, s.minutes, s.on)); this.documents = new DocumentService(this.db); this.coach = new CoachService(this.db, this.router, this.documents);
-    this.voice = new VoiceService({ models: speechModels(), settings, emit: (name, data) => { emit(name, data); if (name === 'voice.state') { this.pet.config(); this.tellCall((data as { state: string }).state); } if (name === 'voice.level') this.pet.loud = data as number; if (name === 'voice.problem') this.pet.say(data as string); }, heard: (text, timing, target) => void this.onHeard(text, timing, target), interrupted: () => this.chat.stop(), unclear: (times) => this.unclear(times), along: (on) => this.along(on), paused: (seconds) => this.nod(seconds), hushed: () => this.calls });
+    this.voice = new VoiceService({ models: speechModels(), settings, allowed: askMicrophone, emit: (name, data) => { emit(name, data); if (name === 'voice.state') { this.pet.config(); this.tellCall((data as { state: string }).state); } if (name === 'voice.level') this.pet.loud = data as number; if (name === 'voice.problem') this.pet.say(data as string); }, heard: (text, timing, target) => void this.onHeard(text, timing, target), interrupted: () => this.chat.stop(), unclear: (times) => this.unclear(times), along: (on) => this.along(on), paused: (seconds) => this.nod(seconds), hushed: () => this.calls });
     this.pet = new Pet(windows, settings, () => this.voice.state); this.pet.onDeed = (mood, side, toy) => this.diary.saw(mood, side, toy); this.pet.behaviour.onCatch = () => { if (!this.focus.session) this.chirp('happy'); }; this.pet.onCall = () => { if (this.calls) this.voice.hush(); }; this.jobs = new Jobs(this.db, (job, seen) => this.jobOver(job, seen));
     this.reminders = new ReminderService(this.db, (due, missed) => {
       emit('data.changed', 'reminders'); const began = Date.now();
@@ -140,7 +140,7 @@ export class Core {
       if (!c.sure) return null; const names = [...new Set(all.map(jobTitle))].slice(0, 5); return { say: c.name ? `I can’t see “${c.name}” running. Is it one of these?` : 'Sure! Which one do you mean?', options: names.map((n) => `Tell me when ${n} is done`) };
     }
     if (c.do === 'fix') { setTimeout(() => void this.fixCopied().catch((e: Error) => { log('warn', 'text-fix', { message: e.message }); this.pet.say(readable(e)); }), 1200); return { say: 'Reading what you copied. The answer comes up above my head.' }; }
-    if (c.do === 'hide') { setTimeout(() => { if (this.pet.visible) this.pet.toggle(); }, 3000); return { say: 'Okay, I’ll hide. Click my icon near the clock, or say “show yourself”, and I’m back.' }; }
+    if (c.do === 'hide') { setTimeout(() => { if (this.pet.visible) this.pet.toggle(); }, 3000); return { say: `Okay, I’ll hide. Click my icon ${isMac ? 'at the top of your screen' : 'near the clock'}, or say “show yourself”, and I’m back.` }; }
     if (c.do === 'show') { this.pet.show(); return { say: this.pet.come('pointer') ?? 'Here I am!' }; }
     if (c.do === 'mic') { this.voice.stop(); return { say: 'The microphone is off. Click my ball when you want to talk.' }; }
     if (c.do === 'focus') return { say: this.focusSaid({ do: 'focus', minutes: c.minutes, on: '' }) }; if (c.do === 'unfocus') return { say: this.focusSaid({ do: 'end' }) };
@@ -153,7 +153,7 @@ export class Core {
     if (c.do === 'status') {
       if (c.what === 'battery') { const n = await this.windows.battery().catch(() => null); return { say: n === null ? 'I can’t read the battery here.' : `The battery is at ${n}%${powerMonitor.isOnBatteryPower() ? ', and no charger is connected.' : ', and it is plugged in.'}` }; }
       if (c.what === 'disk') { const free = roomNow().disk / 1e9; if (!Number.isFinite(free)) return { say: 'I can’t read the disk here.' }; return { say: `${Math.round(free)} GB of the disk are free.${free < 5 ? ' That is little. Empty the bin, or delete big files.' : ''}` }; }
-      const top = await running().then((all) => hungriest(all, process.pid), () => null), free = freemem() / 1e9; return { say: `${free.toFixed(1)} of ${Math.round(totalmem() / 1e9)} GB of memory are free.${top ? ` ${top.name} uses the most, about ${(top.memory / 1e9).toFixed(1)} GB.` : ''}${free < 1.5 ? ' That is little, so close what you don’t need.' : ''}` };
+      const top = await running().then((all) => hungriest(all, process.pid), () => null), free = freeMemory() / 1e9; return { say: `${free.toFixed(1)} of ${Math.round(totalmem() / 1e9)} GB of memory are free.${top ? ` ${top.name} uses the most, about ${(top.memory / 1e9).toFixed(1)} GB.` : ''}${free < 1.5 ? ' That is little, so close what you don’t need.' : ''}` };
     }
     return null;
   }
@@ -262,7 +262,7 @@ export class Core {
   }
   /** An answer to a nudge, or the same thing from the menu. */
   careDone(what: 'water' | 'move' | 'both' | 'walk' | 'lunch' | 'later' | 'calm' | 'stop' | 'keep' | 'ready' | 'earlier' | 'show' | 'copy'): void {
-    if (what === 'show') return this.pet.reveal(); if (what === 'copy') { if (!this.better) return; void clipboard.writeText(this.better).then(() => `Copied. Paste it with ${process.platform === 'darwin' ? 'Cmd' : 'Ctrl'}+V.`, () => 'I could not copy it. Please try again.').then((title) => this.pet.present({ type: 'say', title }, 4)); return; }
+    if (what === 'show') return this.pet.reveal(); if (what === 'copy') { if (!this.better) return; void clipboard.writeText(this.better).then(() => `Copied. Paste it with ${isMac ? 'Cmd' : 'Ctrl'}+V.`, () => 'I could not copy it. Please try again.').then((title) => this.pet.present({ type: 'say', title }, 4)); return; }
     if (what === 'earlier') { const next = ({ 0: 10, 5: 10, 10: 15, 15: 30, 30: 30 } as const)[this.settings.headsUp]; this.update({ headsUp: next }); this.pet.say(`Good to know! From now on I’ll tell you ${next} minutes before.`, [], 5); return; }
     if (what === 'ready') { this.pet.react('happy', 2); this.pet.say(one(['Great! I’ll ring when it’s time.', 'Perfect. I’ll call you when it’s time.', 'You’ve got this!'], this.nudges++), [], 4); return; }
     if (what === 'lunch') { this.care.ate(); this.pet.react('eat', 5); this.pet.say('Good! I’m having fish.', [], 5); this.emit('data.changed', 'care'); this.emit('data.changed', 'history'); return; }
@@ -338,11 +338,11 @@ export class Core {
   /** The user is about to talk or type, so get ready while they reach for it. */
   /** On battery it waits for the first message, because loading a model costs more than anything else here. */
   getReady(): void { if (this.settings.onboarded && !this.settings.quiet && !this.saving) this.warm(); }
-  private warm(): void { if (freemem() < 1.5e9) { log('info', 'warm-skipped', { freeMb: Math.round(freemem() / 1e6) }); return; } this.voice.warm(); if (this.settings.aiFirst || this.settings.alwaysReady) this.warmModel(); }
+  private warm(): void { if (freeMemory() < 1.5e9) { log('info', 'warm-skipped', { freeMb: Math.round(freeMemory() / 1e6) }); return; } this.voice.warm(); if (this.settings.aiFirst || this.settings.alwaysReady) this.warmModel(); }
   /** Used only now and then, it leaves the memory sooner. */
   private get aiRest(): number { return this.settings.aiFirst ? 8 : 2; }
   /** Practice has begun. The model loads while they read the brief and speak, so its question about the answer comes at once. */
-  thinkSoon(): void { if (freemem() > 1.5e9) this.warmModel(); }
+  thinkSoon(): void { if (freeMemory() > 1.5e9) this.warmModel(); }
   private warmModel(): void { const m = this.settings.mode === 'local' && this.settings.localEngine === 'builtin' ? this.model(this.settings.localModel) : null; if (m) void this.builtin.warm(m.path).catch((e: Error) => log('warn', 'warm-failed', { message: e.message })); }
 
   async send(text: string): Promise<void> { this.accepted(`send:${text}`); this.endBreathing(false); this.voice.hush(); this.sending++; this.pet.busy = true; this.pet.config(); try { await this.chat.handle(text); } finally { if (--this.sending === 0) { this.pet.busy = false; this.pet.config(); } } }

@@ -39,8 +39,14 @@ export const jobTitle = (j: Pick<Job, 'name' | 'script'>): string => (j.script ?
 /** "2 hours 10 minutes". */
 export function ran(ms: number): string { const m = Math.max(0, Math.round(ms / 60_000)), h = Math.floor(m / 60), part = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`; return m < 1 ? 'less than a minute' : [...(h ? [part(h, 'hour')] : []), ...(m % 60 ? [part(m % 60, 'minute')] : [])].join(' '); }
 
+/** Parts of a Mac or Linux that run by themselves. Nobody started them, and nobody waits for them. */
+const DAEMON = /^\/(?:System\/(?!Applications\/|Volumes\/)|usr\/(?:libexec|sbin)\/|sbin\/|Library\/Apple\/)/;
+/** A Mac program is a folder such as "Google Chrome.app", and its name may have spaces. The first one counts, because its helpers lie inside it. */
+const APP = /^\/(?:(?! \/).)*?([^/]+)\.app\/Contents\//;
+const called = (command: string): string => APP.exec(command)?.[1] ?? base(command.replace('/Application Support/', '/').split(' ')[0]!).replace(/^-/, '');
+
 /** What `ps` prints on a Mac or Linux: number, parent, time since the start, processor time, memory in KB, command. */
 export function readPs(text: string, now: number): Running[] {
-  const seconds = (t: string) => { const [rest, days] = t.includes('-') ? [t.split('-')[1]!, +t.split('-')[0]!] : [t, 0]; return days * 86_400 + rest.split(':').reduce((n, x) => n * 60 + Number(x), 0); };
-  return text.split('\n').flatMap((l) => { const m = /^\s*(\d+)\s+(\d+)\s+([\d:-]+)\s+([\d:.-]+)\s+(\d+)\s+(.+)$/.exec(l); return m ? [{ pid: +m[1]!, parent: +m[2]!, name: base(m[6]!.split(' ')[0]!), command: m[6]!, started: now - seconds(m[3]!) * 1000, busy: seconds(m[4]!), memory: +m[5]! * 1024 }] : []; });
+  const seconds = (t: string) => { const [rest, days] = t.includes('-') ? [t.split('-')[1]!, +t.split('-')[0]!] : [t, 0]; return days * 86_400 + rest.replace(',', '.').split(':').reduce((n, x) => n * 60 + Number(x), 0); };
+  return text.split('\n').flatMap((l) => { const m = /^\s*(\d+)\s+(\d+)\s+([\d:-]+)\s+([\d:.,-]+)\s+(\d+)\s+(.+)$/.exec(l); return m && !DAEMON.test(m[6]!) ? [{ pid: +m[1]!, parent: +m[2]!, name: called(m[6]!), command: m[6]!, started: now - seconds(m[3]!) * 1000, busy: seconds(m[4]!), memory: +m[5]! * 1024 }] : []; });
 }

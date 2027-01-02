@@ -4,9 +4,17 @@ import { statfsSync } from 'node:fs';
 
 export interface Room { memory: number; total: number; disk: number }
 const HOUR = 3_600_000, /** Checks in a row, 30 seconds apart. A program that starts needs a lot for a moment. */ TIMES = 3;
+/**
+ * Memory that programs can still get, in bytes. A Mac fills its memory with files it may need again, and gives that up at once when a program asks.
+ * So nearly nothing is "free" there; its own Activity Monitor counts those files as available too.
+ */
+export function freeMemory(): number {
+  if (process.platform !== 'darwin') return freemem();
+  const m = process.getSystemMemoryInfo(); return (m.free + m.fileBacked + m.purgeable) * 1024;
+}
 export function roomNow(): Room {
   let disk = Infinity; try { const s = statfsSync(homedir()); disk = s.bavail * s.bsize; } catch { /* Not known, so nothing to say. */ }
-  // A Mac keeps memory full on purpose, so "free" says nothing there.
+  // A Mac also squeezes and swaps memory by itself, so a low number is no reason to warn there.
   return { memory: process.platform === 'darwin' ? Infinity : freemem(), total: totalmem(), disk };
 }
 export class Health {
